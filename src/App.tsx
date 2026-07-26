@@ -216,6 +216,7 @@ export default function App() {
 
   // Google OAuth Initiator for Auth Wall using Firebase Auth
   const handleGoogleSignIn = async () => {
+    if (isAuthenticatingGoogle) return;
     setAuthError("");
     setIsAuthenticatingGoogle(true);
 
@@ -246,10 +247,16 @@ export default function App() {
     } catch (err: any) {
       console.warn("Google Auth error via Firebase:", err);
       let errMsg = err.message || "Please check connection.";
-      if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
+      if (err.code === "auth/cancelled-popup-request") {
+        errMsg = "Sign-in popup request was cancelled or interrupted. Please click 'Continue with Google' to try again.";
+      } else if (err.code === "auth/popup-closed-by-user") {
+        errMsg = "Sign-in popup was closed before completing. Please try again.";
+      } else if (err.code === "auth/popup-blocked") {
+        errMsg = "Pop-up window was blocked by your browser. Please allow pop-ups for this site or open in a new tab.";
+      } else if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
         errMsg = "Security Check: Please ensure this domain is whitelisted in Firebase Console.";
       } else {
-        errMsg = `Google Auth failed: ${errMsg}`;
+        errMsg = `Google Auth notice: ${errMsg}`;
       }
       setAuthError(errMsg);
     } finally {
@@ -685,28 +692,38 @@ export default function App() {
                 <div className="space-y-3">
                   <button
                     type="button"
+                    disabled={isAuthenticatingGoogle}
                     onClick={handleGoogleSignIn}
-                    className="w-full bg-[#1D1D1F] hover:bg-zinc-800 text-white text-xs font-black uppercase tracking-widest py-4 rounded-[20px] transition-all cursor-pointer flex items-center justify-center gap-3 shadow-md border border-zinc-800 active:scale-[0.99]"
+                    className="w-full bg-[#1D1D1F] hover:bg-zinc-800 disabled:opacity-75 text-white text-xs font-black uppercase tracking-widest py-4 rounded-[20px] transition-all cursor-pointer flex items-center justify-center gap-3 shadow-md border border-zinc-800 active:scale-[0.99]"
                   >
-                    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.48 14.98 1 12 1 7.35 1 3.37 3.65 1.44 7.5l3.82 2.96C6.18 7.23 8.85 5.04 12 5.04z"
-                      />
-                      <path
-                        fill="#4285F4"
-                        d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.9c2.18-2.01 3.44-4.97 3.44-8.63z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.26 14.5a7.14 7.14 0 0 1 0-5v2.96H1.44A11.94 11.94 0 0 0 12 23c2.98 0 5.67-1 7.74-2.73l-3.73-2.9a7.13 7.13 0 0 1-10.75-2.87z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M5.26 9.5c.29-1 .85-1.91 1.61-2.65l-3.82-2.96C1.16 6.3 1 8.86 1 11.5c0 2.64.16 5.2.44 7.7l3.82-2.96c-.76-.74-1.32-1.65-1.61-2.65V9.5z"
-                      />
-                    </svg>
-                    <span>Continue with Google</span>
+                    {isAuthenticatingGoogle ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin text-white" />
+                        <span>Connecting Google...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                          <path
+                            fill="#EA4335"
+                            d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.48 14.98 1 12 1 7.35 1 3.37 3.65 1.44 7.5l3.82 2.96C6.18 7.23 8.85 5.04 12 5.04z"
+                          />
+                          <path
+                            fill="#4285F4"
+                            d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.9c2.18-2.01 3.44-4.97 3.44-8.63z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.26 14.5a7.14 7.14 0 0 1 0-5v2.96H1.44A11.94 11.94 0 0 0 12 23c2.98 0 5.67-1 7.74-2.73l-3.73-2.9a7.13 7.13 0 0 1-10.75-2.87z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M5.26 9.5c.29-1 .85-1.91 1.61-2.65l-3.82-2.96C1.16 6.3 1 8.86 1 11.5c0 2.64.16 5.2.44 7.7l3.82-2.96c-.76-.74-1.32-1.65-1.61-2.65V9.5z"
+                          />
+                        </svg>
+                        <span>Continue with Google</span>
+                      </>
+                    )}
                   </button>
 
                   <button

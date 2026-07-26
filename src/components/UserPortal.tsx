@@ -137,6 +137,7 @@ export default function UserPortal() {
   }, [user]);
 
   const handleGoogleSignIn = async () => {
+    if (isAuthenticatingGoogle) return;
     setAuthError("");
     setAuthSuccess("");
     setIsAuthenticatingGoogle(true);
@@ -169,7 +170,13 @@ export default function UserPortal() {
     } catch (err: any) {
       console.warn("Google Auth error with Firebase:", err);
       let errMsg = err.message || "Please check connection.";
-      if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
+      if (err.code === "auth/cancelled-popup-request") {
+        setAuthError("Sign-in popup request was cancelled or interrupted. Please click 'Continue with Google' to try again.");
+      } else if (err.code === "auth/popup-closed-by-user") {
+        setAuthError("Sign-in popup window was closed before completion. Please try signing in again.");
+      } else if (err.code === "auth/popup-blocked") {
+        setAuthError("Pop-up window was blocked by your browser. Please allow pop-ups or open app in a new tab.");
+      } else if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
         const customMsg = "Security Check: Please ensure this domain is whitelisted in Firebase Console.";
         setAuthError(customMsg);
       } else {
@@ -560,8 +567,9 @@ export default function UserPortal() {
 
                     <button
                       type="button"
+                      disabled={isAuthenticatingGoogle}
                       onClick={handleGoogleSignIn}
-                      className="w-full bg-white hover:bg-neutral-50 border-2 border-neutral-900 text-neutral-950 text-xs font-bold uppercase tracking-widest py-4 rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2.5 font-mono"
+                      className="w-full bg-white hover:bg-neutral-50 disabled:opacity-75 border-2 border-neutral-900 text-neutral-950 text-xs font-bold uppercase tracking-widest py-4 rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2.5 font-mono"
                     >
                       <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
                         <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.48 14.98 1 12 1 7.35 1 3.37 3.65 1.44 7.5l3.82 2.96C6.18 7.23 8.85 5.04 12 5.04z" />
