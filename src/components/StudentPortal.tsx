@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { saveJob } from "../utils/localStorage";
+import { PaymentReceipt } from "./PaymentReceipt";
 import { createOrderInSupabase, uploadProofToSupabase, sendAdminAlert } from "../utils/supabase";
 import { getCurrentUser } from "../utils/userSession";
 
@@ -522,62 +523,39 @@ export default function StudentPortal() {
           <div className="lg:col-span-7">
             
             {success ? (
-              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-8 backdrop-blur-xl text-center space-y-5 shadow-sm">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <h4 className="font-sans text-lg font-black uppercase text-zinc-900 dark:text-white">Application Received!</h4>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
-                  Excellent! Your digital admission details have been captured and secure handshakes are initiated. Your enrollment status is set to <strong className="text-emerald-500 dark:text-emerald-400 uppercase">Enrolled</strong>.
-                </p>
-
-                <div className="p-4 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 max-w-sm mx-auto text-left space-y-2 text-[11px] font-semibold shadow-inner">
-                  <div className="flex justify-between border-b border-zinc-100 dark:border-zinc-900 pb-1 text-zinc-500 dark:text-zinc-400">
-                    <span>Candidate Name:</span>
-                    <span className="text-zinc-900 dark:text-white font-extrabold">{fullName}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-zinc-100 dark:border-zinc-900 pb-1 text-zinc-500 dark:text-zinc-400">
-                    <span>Applied Skill(s):</span>
-                    <span className="text-amber-600 dark:text-[#D4AF37] font-extrabold">{selectedSkills.join(", ")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-zinc-100 dark:border-zinc-900 pb-1 text-zinc-500 dark:text-zinc-400">
-                    <span>Certificate Fee:</span>
-                    <span className="text-zinc-900 dark:text-white font-mono">{paymentOption === "full" ? "₦5,500 Paid (Full)" : "₦2,750 Paid (1st Installment)"}</span>
-                  </div>
-                  <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
-                    <span>Payment Ref ID:</span>
-                    <span className="text-amber-600 dark:text-[#D4AF37] font-mono">{paymentReference}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3 max-w-xs mx-auto pt-4">
-                  <a
-                    href={`https://wa.me/2349043017213`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-6 py-3 text-xs font-bold text-white transition-all cursor-pointer shadow-lg shadow-emerald-500/20"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>Join Student WhatsApp Group</span>
-                  </a>
-                  <button
-                    onClick={() => {
-                      setSuccess(false);
-                      setStep(1);
-                      setFullName("");
-                      setPhone("");
-                      setHouseAddress("");
-                      setStateOfOrigin("");
-                      setLga("");
-                      setTown("");
-                      setSelectedSkills([]);
-                      setCommitmentSigned(false);
-                    }}
-                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-900 py-2.5 text-xs font-bold text-amber-600 dark:text-[#D4AF37] transition-all cursor-pointer"
-                  >
-                    Enroll New Student
-                  </button>
-                </div>
+              <div className="max-w-md mx-auto space-y-6 animate-in fade-in zoom-in duration-300">
+                <PaymentReceipt
+                  receipt={{
+                    id: paymentReference || `ACM-${Math.floor(100000 + Math.random() * 900000)}`,
+                    title: "Jovibe Academy Skill Enrollment",
+                    amount: paymentOption === "full" ? 5500 : 2750,
+                    customerName: fullName || "Academy Candidate",
+                    customerPhone: phone,
+                    serviceDetails: `Course: ${selectedSkills.join(", ") || "ICT Professional Skills"} (${paymentOption === "full" ? "Full Certificate Fee" : "Installment 1 of 2"})`,
+                    paymentMethod: "Direct Settlement / Free Enrollment",
+                    timestamp: new Date(),
+                    status: "Enrolled & Confirmed",
+                    paymentRef: paymentReference,
+                    additionalFields: [
+                      { label: "Origin State / LGA", value: `${stateOfOrigin || "N/A"} • ${lga || "N/A"}` },
+                      { label: "Residential Town", value: town || houseAddress || "On-site" },
+                    ],
+                    whatsappMessage: `https://wa.me/2349043017213?text=${encodeURIComponent(`Hi Jovibe Academy, I completed enrollment! Name: ${fullName}, Ref: ${paymentReference}`)}`,
+                    styleVariant: "batosam",
+                  }}
+                  onClose={() => {
+                    setSuccess(false);
+                    setStep(1);
+                    setFullName("");
+                    setPhone("");
+                    setHouseAddress("");
+                    setStateOfOrigin("");
+                    setLga("");
+                    setTown("");
+                    setSelectedSkills([]);
+                    setCommitmentSigned(false);
+                  }}
+                />
               </div>
             ) : (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/30 p-6 sm:p-8 backdrop-blur-xl shadow-sm">
@@ -1025,18 +1003,13 @@ export default function StudentPortal() {
                       </p>
                     </div>
 
-                    {/* Payment Gateway selector */}
-                    <div className="space-y-2 pt-1">
-                      <label className="block text-[9px] font-bold text-zinc-500 dark:text-[#D4AF37] uppercase tracking-wider">
-                        Payment Method:
-                      </label>
-                      <div className="bg-zinc-100 dark:bg-zinc-950 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
-                          <span className="text-xs font-black uppercase text-zinc-800 dark:text-zinc-200">Bank Transfer / OPay Direct</span>
-                        </div>
-                        <span className="text-[10px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] px-2 py-0.5 rounded">Verified Channel</span>
+                    {/* Direct Submission Notice */}
+                    <div className="bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/20 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                        <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300">Free Direct Application Submission</span>
                       </div>
+                      <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded">No Fee Required</span>
                     </div>
 
                     {error && (
@@ -1063,12 +1036,12 @@ export default function StudentPortal() {
                         {paying ? (
                           <>
                             <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
-                            <span>Processing...</span>
+                            <span>Submitting...</span>
                           </>
                         ) : (
                           <>
-                            <CreditCard className="h-4 w-4 text-slate-950" />
-                            <span>Submit Application (₦{getAmountToPay().toLocaleString()})</span>
+                            <CheckCircle2 className="h-4 w-4 text-slate-950" />
+                            <span>Submit Application Free</span>
                           </>
                         )}
                       </button>
@@ -1214,173 +1187,6 @@ export default function StudentPortal() {
         </div>
 
       </div>
-
-      {showOPayModal && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
-          <div className="w-full max-w-md rounded-[28px] border border-zinc-800 bg-zinc-950 p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden text-zinc-100 animate-in fade-in zoom-in-95 duration-200">
-            <button 
-              type="button"
-              onClick={() => {
-                setShowOPayModal(false);
-                setPaying(false);
-                setProofFile(null);
-                setProofError("");
-              }}
-              className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer text-sm font-bold bg-transparent border-0"
-            >
-              ✕
-            </button>
-
-            <div className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-zinc-900 border border-zinc-800 text-white">
-                <span className="font-mono text-xl font-black text-[#D4AF37]">₦</span>
-              </div>
-              <h3 className="text-base font-extrabold text-white uppercase tracking-wider font-sans">
-                {uploadingProof ? "Uploading Proof..." : "Bato Sam Bank Transfer"}
-              </h3>
-              <p className="text-[10px] text-zinc-400 font-semibold max-w-xs mx-auto leading-normal">
-                {uploadingProof 
-                  ? "Transmitting payment voucher screenshot to secure cloud ledger. Please hold..."
-                  : "Complete manual bank transfer of the specified amount and upload the screenshot proof below."
-                }
-              </p>
-            </div>
-
-            {uploadingProof ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-4">
-                <Loader2 className="h-10 w-10 animate-spin text-[#D4AF37]" />
-                <span className="text-xs font-mono font-bold tracking-widest text-zinc-500 animate-pulse uppercase">
-                  Uploading proof screenshot...
-                </span>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Bank Account Ledger Details */}
-                <div className="bg-zinc-900/60 rounded-[18px] p-4 border border-zinc-800/80 space-y-3 font-mono text-xs text-zinc-100">
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Bank Name</span>
-                    <span className="font-extrabold text-zinc-300">OPay</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Account Number</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText("9033106381");
-                      }}
-                      className="font-mono font-extrabold text-[#D4AF37] hover:underline cursor-pointer flex items-center gap-1 bg-transparent border-0"
-                    >
-                      <span>9033106381</span>
-                      <span className="text-[9px] text-zinc-500 font-normal">(Copy)</span>
-                    </button>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Account Name</span>
-                    <span className="font-extrabold text-zinc-300">Samuel Austine Uzor</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Amount to Pay</span>
-                    <span className="font-extrabold text-[#D4AF37] text-sm">
-                      ₦{getAmountToPay().toLocaleString()} NGN
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-zinc-500 font-medium text-[10px]">Reference / Memo</span>
-                    <span className="font-mono font-extrabold text-zinc-400">
-                      {opayRef}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Mandatory Payment Screenshot Uploader */}
-                <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                    Upload Payment Screenshot <span className="text-red-500">*</span>
-                  </label>
-                  
-                  <div className="relative group rounded-[16px] border border-dashed border-zinc-800 hover:border-[#D4AF37]/40 bg-zinc-900/30 hover:bg-zinc-900/60 transition-all p-4 text-center cursor-pointer">
-                    <input 
-                      type="file" 
-                      accept="image/*"
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files[0]) {
-                          setProofFile(e.target.files[0]);
-                          setProofError("");
-                        }
-                      }}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" 
-                    />
-                    <div className="space-y-2">
-                      <div className="mx-auto h-8 w-8 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-500 group-hover:text-[#D4AF37] transition-colors">
-                        📷
-                      </div>
-                      <div className="text-xs text-zinc-300">
-                        {proofFile ? (
-                          <span className="font-bold text-[#D4AF37] truncate max-w-[200px] block mx-auto">
-                            📎 {proofFile.name}
-                          </span>
-                        ) : (
-                          <span>Tap here or drag to upload transfer alert / screenshot</span>
-                        )}
-                      </div>
-                      <p className="text-[9px] text-zinc-500">Supports PNG, JPG, JPEG files</p>
-                    </div>
-                  </div>
-                  {proofError && (
-                    <p className="text-[10px] text-red-500 font-bold mt-1">⚠️ {proofError}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!proofFile) {
-                        setProofError("Please select/upload a screenshot of your bank transfer receipt.");
-                        return;
-                      }
-                      setUploadingProof(true);
-                      setProofError("");
-                      try {
-                        const { url, error } = await uploadProofToSupabase(proofFile);
-                        if (error || !url) {
-                          setProofError("Server error uploading payment proof. Please try again.");
-                          setUploadingProof(false);
-                          return;
-                        }
-                        setUploadingProof(false);
-                        setShowOPayModal(false);
-                        await completeEnrollment(opayRef, url);
-                        setProofFile(null);
-                      } catch (err) {
-                        console.error("Proof submission failure:", err);
-                        setProofError("An unexpected error occurred during submission.");
-                        setUploadingProof(false);
-                      }
-                    }}
-                    className="w-full rounded-[16px] bg-[#D4AF37] hover:bg-[#D4AF37]/90 py-3.5 text-xs font-black text-slate-950 transition-all cursor-pointer uppercase tracking-wider text-center border-0"
-                  >
-                    Upload Proof & Complete Enrollment
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOPayModal(false);
-                      setPaying(false);
-                      setProofFile(null);
-                      setProofError("");
-                    }}
-                    className="w-full text-[10px] font-mono font-bold text-zinc-500 uppercase tracking-widest hover:text-zinc-400 transition-colors py-1 cursor-pointer bg-transparent border-0"
-                  >
-                    Cancel & Modify Form
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
     </section>
   );
 }

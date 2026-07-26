@@ -37,6 +37,8 @@ import { getStoredJobs, JobItem, clearAllJobs, updateJobStatus, assignJobToStaff
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getPricingConfig, savePricingConfig } from "../utils/pricingConfig";
+import { PaymentReceiptModal } from "./PaymentReceiptModal";
+import { ReceiptData } from "./PaymentReceipt";
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -62,6 +64,53 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [staffWorkNote, setStaffWorkNote] = useState("");
   const [completionFileUrl, setCompletionFileUrl] = useState("");
   const [isSavingDetails, setIsSavingDetails] = useState(false);
+
+  // Official Receipt Modal State
+  const [activeReceiptData, setActiveReceiptData] = useState<ReceiptData | null>(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  const openReceiptForJob = (job: JobItem) => {
+    let title = "Official Service Order";
+    let amount = 5000;
+    let serviceDetails = "Service fulfillment";
+
+    if (job.type === "CAC_REGISTRATION") {
+      title = "CAC Corporate Entity Filing";
+      amount = 15000;
+      serviceDetails = `${job.businessName || "CAC Corporate Filing"} (${job.entityType || "Business Name"})`;
+    } else if (job.type === "PRINT_ORDER") {
+      title = "DocuPrint Station Order";
+      amount = Math.round((job.totalCost || 10) * 1500);
+      serviceDetails = `${job.fileName || "Document"} (${job.pages || 1} Pages, ${job.jobType || "Print Job"})`;
+    } else if (job.type === "ACADEMY_ENROLLMENT") {
+      title = "Jovibe Academy Skill Admission";
+      amount = 5500;
+      serviceDetails = `Course: ${job.course || "ICT Professional Skills"}`;
+    }
+
+    const custName = (job as any).fullName || ((job as any).surname ? `${(job as any).surname} ${(job as any).firstName || ""}` : "Valued Customer");
+    const custPhone = (job as any).phone || getCustomerPhone(job);
+    const custEmail = (job as any).email || "No email provided";
+
+    const receipt: ReceiptData = {
+      id: job.id,
+      title,
+      amount,
+      customerName: custName,
+      customerPhone: custPhone,
+      customerEmail: custEmail,
+      serviceDetails,
+      paymentMethod: "Bank Settlement / Direct Ledger",
+      timestamp: job.timestamp || new Date(),
+      status: job.status || "Verified Successful",
+      paymentRef: job.id,
+      whatsappMessage: job.whatsappMessage,
+      styleVariant: "opay",
+    };
+
+    setActiveReceiptData(receipt);
+    setShowReceiptModal(true);
+  };
 
   const handleSaveJobDetails = async () => {
     if (!selectedJobDetails) return;
@@ -2382,6 +2431,15 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                       <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
                         <button
                           type="button"
+                          onClick={() => openReceiptForJob(selectedJobDetails)}
+                          className="w-full sm:w-auto bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/30 font-extrabold uppercase text-xs px-4 py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <FileText className="h-4 w-4" />
+                          <span>Generate Official Receipt</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={handleSaveJobDetails}
                           disabled={isSavingDetails}
                           className="w-full sm:flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold uppercase text-xs py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
@@ -2411,6 +2469,16 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             </div>
           </div>
         )}
+
+        {/* Official Fintech Payment Receipt Modal */}
+        <PaymentReceiptModal
+          receipt={activeReceiptData}
+          isOpen={showReceiptModal}
+          onClose={() => {
+            setShowReceiptModal(false);
+            setActiveReceiptData(null);
+          }}
+        />
 
       </div>
     </div>

@@ -27,6 +27,7 @@ import {
   Share2
 } from "lucide-react";
 import { saveJob, getStoredJobs } from "../utils/localStorage";
+import { PaymentReceipt } from "./PaymentReceipt";
 import { uploadFileToSupabase, createOrderInSupabase, uploadProofToSupabase, sendAdminAlert, fetchOrdersFromSupabase } from "../utils/supabase";
 import { getPricingConfig } from "../utils/pricingConfig";
 import { enhanceDocumentImage } from "../utils/imageEnhancer";
@@ -884,92 +885,35 @@ export default function PrintHub() {
 
         {printCompleted && printReceipt ? (
           /* DIGITAL RECEIPT & THANK YOU STATE */
-          <div className="max-w-xl mx-auto bg-white border border-zinc-200 rounded-[32px] p-6 sm:p-10 shadow-mdx text-center space-y-6 animate-in fade-in zoom-in duration-300 text-zinc-900 font-sans mt-8">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-black text-white shadow-md">
-              <span className="text-xl font-black">✓</span>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-2xl font-extrabold text-zinc-900 tracking-tight">Print Order Secured</h3>
-              <p className="text-xs text-zinc-500 font-semibold max-w-sm mx-auto leading-relaxed">
-                Thank you, {customerName}! Your document configuration is compiled, paid, and queued for printing at Bato Sam Nig.
-              </p>
-            </div>
-
-            {/* THE DIGITAL RECEIPT CARD */}
-            <div className="rounded-[24px] border border-zinc-200 bg-zinc-50 p-5 text-left space-y-4 font-sans relative overflow-hidden">
-              <div className="absolute top-0 right-0 bg-zinc-900 text-white px-3 py-1 text-[8px] font-bold uppercase tracking-widest rounded-bl-xl">
-                Official Receipt
-              </div>
-
-              <div className="border-b border-zinc-200/60 pb-3">
-                <span className="text-[9px] font-mono font-bold text-zinc-400 uppercase tracking-widest block">Reference Identifier</span>
-                <span className="text-sm font-mono font-extrabold text-zinc-900 block mt-0.5">{printReceipt.id}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-y-3.5 gap-x-2 text-xs">
-                <div>
-                  <span className="text-[9px] font-mono text-zinc-400 block font-bold uppercase tracking-wider">Document Target</span>
-                  <span className="font-bold text-zinc-800 uppercase block mt-0.5 truncate">{printReceipt.fileName}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] font-mono text-zinc-400 block font-bold uppercase tracking-wider">Job Category</span>
-                  <span className="font-bold text-zinc-800 uppercase block mt-0.5">{printReceipt.jobType}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] font-mono text-zinc-400 block font-bold uppercase tracking-wider">Total Volume</span>
-                  <span className="font-bold text-zinc-800 block mt-0.5">{printReceipt.pages} Pages • {quantity} Copies</span>
-                </div>
-                <div>
-                  <span className="text-[9px] font-mono text-zinc-400 block font-bold uppercase tracking-wider">Conversion Cost</span>
-                  <span className="font-extrabold text-emerald-700 block mt-0.5">₦{(printReceipt.totalCost * pricing.nairaRate).toLocaleString()} NGN</span>
-                </div>
-                <div className="col-span-2 border-t border-zinc-200/60 pt-3">
-                  <span className="text-[9px] font-mono text-zinc-400 block font-bold uppercase tracking-wider">Fulfillment Status</span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-1 text-[10px] font-bold text-zinc-800 mt-1 uppercase">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {printReceipt.status}
-                  </span>
-                </div>
-              </div>
-
-              <div className="border-t border-zinc-200/60 pt-3 text-[9px] text-zinc-400 font-semibold text-center italic">
-                Timestamped: {new Date(printReceipt.timestamp).toLocaleString()}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="w-full rounded-[16px] bg-black hover:bg-zinc-900 py-3.5 text-xs font-black text-white transition-all cursor-pointer uppercase tracking-wider border-0"
-              >
-                Print / Save Receipt PDF
-              </button>
-              
-              <a
-                href={printReceipt.whatsappMessage}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full rounded-[16px] border border-zinc-300 hover:bg-zinc-50 py-3.5 text-xs font-bold text-zinc-700 transition-all flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider text-center"
-              >
-                <span>Spool order manually on WhatsApp</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintCompleted(false);
-                  setPrintReceipt(null);
-                  setCurrentStep(1);
-                  setFileName("");
-                  setFile(null);
-                }}
-                className="w-full text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-widest hover:text-zinc-600 transition-colors pt-2 cursor-pointer bg-transparent border-0"
-              >
-                ← Back to Configurator
-              </button>
-            </div>
+          <div className="max-w-md mx-auto space-y-6 animate-in fade-in zoom-in duration-300 mt-8">
+            <PaymentReceipt
+              receipt={{
+                id: printReceipt.id || `PRT-${Math.floor(100000 + Math.random() * 900000)}`,
+                title: "DocuPrint Station Order",
+                amount: Math.round(Math.max(500, (printReceipt.totalCost || 1) * pricing.nairaRate)),
+                customerName: customerName || "Print Station Client",
+                customerEmail: customerEmail,
+                serviceDetails: `${printReceipt.fileName || "Document"} (${printReceipt.pages || 1} Pages • ${quantity} Copies)`,
+                paymentMethod: "Direct Settlement / Free Pass",
+                timestamp: printReceipt.timestamp || new Date(),
+                status: printReceipt.status || "Queued for Spooling",
+                paymentRef: printReceipt.paymentRef || printReceipt.id,
+                additionalFields: [
+                  { label: "Job Category", value: jobType },
+                  { label: "Color Specification", value: colorMode },
+                  { label: "Finishing Touch", value: finishing || "Standard Trim" },
+                ],
+                whatsappMessage: printReceipt.whatsappMessage,
+                styleVariant: "palmpay",
+              }}
+              onClose={() => {
+                setPrintCompleted(false);
+                setPrintReceipt(null);
+                setCurrentStep(1);
+                setFileName("");
+                setFile(null);
+              }}
+            />
           </div>
         ) : (
           <>
@@ -1991,18 +1935,13 @@ export default function PrintHub() {
                     </div>
                   )}
 
-                  {/* Payment Method Choice */}
-                  <div className="space-y-2 pt-2">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      Payment Channel
-                    </label>
-                    <div className="bg-slate-100 p-2 rounded-[16px] border border-slate-200 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
-                        <span className="text-xs font-black uppercase tracking-wider text-slate-800">Bank Transfer / OPay Merchant</span>
-                      </div>
-                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">Direct Test / Manual Verify</span>
+                  {/* Submission Channel Notice */}
+                  <div className="bg-emerald-500/10 p-3 rounded-[16px] border border-emerald-500/20 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Free Direct Print Order Submission</span>
                     </div>
+                    <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">No Fee Required</span>
                   </div>
 
                   <div className="rounded-[24px] border border-slate-100 bg-slate-50/50 p-4 space-y-2 text-slate-600 font-semibold text-xs">
@@ -2371,170 +2310,6 @@ export default function PrintHub() {
         )}
 
       </div>
-
-      {showOPayModal && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
-          <div className="w-full max-w-md rounded-[28px] border border-zinc-800 bg-zinc-950 p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden text-zinc-100 animate-in fade-in zoom-in-95 duration-200">
-            <button 
-              type="button"
-              onClick={() => {
-                setShowOPayModal(false);
-                setProofFile(null);
-                setProofError("");
-              }}
-              className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer text-sm font-bold bg-transparent border-0"
-            >
-              ✕
-            </button>
-
-            <div className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-zinc-900 border border-zinc-800 text-white">
-                <span className="font-mono text-xl font-black text-amber-500">₦</span>
-              </div>
-              <h3 className="text-base font-extrabold text-white uppercase tracking-wider font-sans">
-                {uploadingProof ? "Uploading Proof..." : "Bato Sam Bank Transfer"}
-              </h3>
-              <p className="text-[10px] text-zinc-400 font-semibold max-w-xs mx-auto leading-normal">
-                {uploadingProof 
-                  ? "Transmitting payment voucher screenshot to secure cloud ledger. Please hold..."
-                  : "Complete manual bank transfer of the specified amount and upload the screenshot proof below."
-                }
-              </p>
-            </div>
-
-            {uploadingProof ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-4">
-                <Loader2 className="h-10 w-10 animate-spin text-amber-500" />
-                <span className="text-xs font-mono font-bold tracking-widest text-zinc-500 animate-pulse uppercase">
-                  Uploading proof screenshot...
-                </span>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Bank Account Ledger Details */}
-                <div className="bg-zinc-900/60 rounded-[18px] p-4 border border-zinc-800/80 space-y-3 font-mono text-xs">
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Bank Name</span>
-                    <span className="font-extrabold text-zinc-300">OPay</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Account Number</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText("9033106381");
-                      }}
-                      className="font-mono font-extrabold text-amber-500 hover:underline cursor-pointer flex items-center gap-1 bg-transparent border-0"
-                    >
-                      <span>9033106381</span>
-                      <span className="text-[9px] text-zinc-500 font-normal">(Copy)</span>
-                    </button>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Account Name</span>
-                    <span className="font-extrabold text-zinc-300">Samuel Austine Uzor</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
-                    <span className="text-zinc-500 font-medium">Amount to Pay</span>
-                    <span className="font-extrabold text-amber-500 text-sm">
-                      ₦{Math.round(Math.max(500, totalCost * pricing.nairaRate)).toLocaleString()} NGN
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-zinc-500 font-medium text-[10px]">Reference / Memo</span>
-                    <span className="font-mono font-extrabold text-zinc-400">
-                      {opayRef}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Mandatory Payment Screenshot Uploader */}
-                <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                    Upload Payment Screenshot <span className="text-red-500">*</span>
-                  </label>
-                  
-                  <div className="relative group rounded-[16px] border border-dashed border-zinc-800 hover:border-amber-500/40 bg-zinc-900/30 hover:bg-zinc-900/60 transition-all p-4 text-center cursor-pointer">
-                    <input 
-                      type="file" 
-                      accept="image/*"
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files[0]) {
-                          setProofFile(e.target.files[0]);
-                          setProofError("");
-                        }
-                      }}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" 
-                    />
-                    <div className="space-y-2">
-                      <div className="mx-auto h-8 w-8 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-500 group-hover:text-amber-500 transition-colors">
-                        📷
-                      </div>
-                      <div className="text-xs text-zinc-300">
-                        {proofFile ? (
-                          <span className="font-bold text-amber-500 truncate max-w-[200px] block mx-auto">
-                            📎 {proofFile.name}
-                          </span>
-                        ) : (
-                          <span>Tap here or drag to upload transfer alert / screenshot</span>
-                        )}
-                      </div>
-                      <p className="text-[9px] text-zinc-500">Supports PNG, JPG, JPEG files</p>
-                    </div>
-                  </div>
-                  {proofError && (
-                    <p className="text-[10px] text-red-500 font-bold mt-1">⚠️ {proofError}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!proofFile) {
-                        setProofError("Please select/upload a screenshot of your bank transfer receipt.");
-                        return;
-                      }
-                      setUploadingProof(true);
-                      setProofError("");
-                      try {
-                        const { url, error } = await uploadProofToSupabase(proofFile);
-                        if (error || !url) {
-                          setProofError("Server error uploading payment proof. Please try again.");
-                          setUploadingProof(false);
-                          return;
-                        }
-                        setUploadingProof(false);
-                        setShowOPayModal(false);
-                        await completePrintOrder(opayRef, url);
-                        setProofFile(null);
-                      } catch (err) {
-                        console.error("Proof submission failure:", err);
-                        setProofError("An unexpected error occurred during submission.");
-                        setUploadingProof(false);
-                      }
-                    }}
-                    className="w-full rounded-[16px] bg-amber-500 hover:bg-amber-600 py-3.5 text-xs font-black text-black transition-all cursor-pointer uppercase tracking-wider text-center border-0"
-                  >
-                    Upload Proof & Complete Order
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOPayModal(false);
-                      setProofFile(null);
-                      setProofError("");
-                    }}
-                    className="w-full text-[10px] font-mono font-bold text-zinc-500 uppercase tracking-widest hover:text-zinc-400 transition-colors py-1 cursor-pointer bg-transparent border-0"
-                  >
-                    Cancel & Modify Form
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
     </section>
   );
