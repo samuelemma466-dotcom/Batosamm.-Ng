@@ -81,25 +81,9 @@ export default function StudentPortal() {
     }
   }, []);
   
-  // Paystack Integration States
-  const [paystackLoaded, setPaystackLoaded] = useState(false);
+  // Integration States
   const [paying, setPaying] = useState(false);
   const [paymentReference, setPaymentReference] = useState("");
-
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.src = "https://js.paystack.co/v1/inline.js";
-    script.async = true;
-    script.onload = () => setPaystackLoaded(true);
-    document.body.appendChild(script);
-    return () => {
-      try {
-        document.body.removeChild(script);
-      } catch (e) {
-        // Safe bypass
-      }
-    };
-  }, []);
 
   // Step 1: Bio Data
   const [fullName, setFullName] = useState("");
@@ -135,7 +119,7 @@ export default function StudentPortal() {
   const [paymentOption, setPaymentOption] = useState<"full" | "installment_1">("full");
 
   // Connected gateway & verification states
-  const [paymentMethod, setPaymentMethod] = useState<"paystack" | "opay">("paystack");
+  const [paymentMethod, setPaymentMethod] = useState<"opay">("opay");
   const [showOPayModal, setShowOPayModal] = useState(false);
   const [opayVerifying, setOpayVerifying] = useState(false);
   const [opayRef, setOpayRef] = useState("");
@@ -269,7 +253,7 @@ export default function StudentPortal() {
     return paymentOption === "full" ? 5500 : 2750;
   };
 
-  const handlePaystackPayment = (e: React.FormEvent) => {
+  const handleEnrollmentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -285,16 +269,14 @@ export default function StudentPortal() {
       return;
     }
 
-    // Always show the Bank Transfer Modal
-    const generatedRef = `BATO-JOV-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOpayRef(generatedRef);
-    setPaying(true);
-    setShowOPayModal(true);
+    // Direct Test Run Submission Mode (No Payment Gateway required)
+    const generatedRef = `DIRECT-TEST-JOV-${Math.floor(100000 + Math.random() * 900000)}`;
+    completeEnrollment(generatedRef);
   };
 
   const completeEnrollment = async (refId: string, proofUrl?: string) => {
     const admissionsDeskPhone = "2349043017213"; // 09043017213
-    const payPlanText = paymentOption === "full" ? `₦5,500 Full Certificate Fee (via Bank Transfer)` : `₦2,750 Installment (1 of 2) (via Bank Transfer)`;
+    const payPlanText = paymentOption === "full" ? `₦5,500 Full Certificate Fee` : `₦2,750 Installment (1 of 2)`;
     
     const waText = encodeURIComponent(
       `*JOVIBE CODE ADMISSION APPLICATION (Sponsored by BATOSAM NIG.)*\n\n` +
@@ -310,10 +292,10 @@ export default function StudentPortal() {
       `• *Selected Skills:* ${selectedSkills.join(", ")}\n` +
       `• *Tuition Fee:* FREE (₦0)\n` +
       `• *Maintenance Fee rule:* ₦200 per class accepted\n` +
-      `• *Paid Certificate Fee:* ${payPlanText}\n` +
-      `• *Payment Reference:* ${refId}\n` +
-      `• *Enrollment Status:* Awaiting Approval (via Bank Transfer)\n\n` +
-      `Dear Admissions Desk, I have successfully applied and paid my certificate fee. Please confirm my enrollment.`
+      `• *Certificate Option:* ${payPlanText}\n` +
+      `• *Reference:* ${refId}\n` +
+      `• *Enrollment Status:* Pending Review\n\n` +
+      `Dear Admissions Desk, I have successfully submitted my application. Please confirm my enrollment.`
     );
 
     const jobId = `STU-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -325,7 +307,7 @@ export default function StudentPortal() {
       email: email.trim() || `${phone.replace(/\s+/g, "")}@jovibecode.com`,
       phone,
       course: selectedSkills.join(", "),
-      status: "Awaiting Approval (₦5,500)", // Set status to Awaiting Approval for manual validation
+      status: "Pending",
       timestamp: new Date().toISOString(),
       whatsappMessage: `https://wa.me/${admissionsDeskPhone}?text=${waText}`,
       paymentRef: refId,
@@ -960,7 +942,7 @@ export default function StudentPortal() {
 
                 {/* Step 5: Commitment & Fee Payment */}
                 {step === 5 && (
-                  <form onSubmit={handlePaystackPayment} className="space-y-4">
+                  <form onSubmit={handleEnrollmentSubmit} className="space-y-4">
                     <div className="border-b border-zinc-100 dark:border-zinc-900 pb-3">
                       <span className="text-[9px] font-mono text-amber-600 dark:text-[#D4AF37] font-bold uppercase tracking-widest">Enrollment Desk</span>
                       <h3 className="text-base font-black uppercase text-zinc-900 dark:text-white mt-0.5">Step 5: Commitment & Certificate</h3>
@@ -1046,29 +1028,14 @@ export default function StudentPortal() {
                     {/* Payment Gateway selector */}
                     <div className="space-y-2 pt-1">
                       <label className="block text-[9px] font-bold text-zinc-500 dark:text-[#D4AF37] uppercase tracking-wider">
-                        Select Payment Method:
+                        Payment Method:
                       </label>
-                      <div className="grid grid-cols-2 gap-2 bg-zinc-100 dark:bg-zinc-950 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800">
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod("paystack")}
-                          className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer border-0 ${
-                            paymentMethod === "paystack" ? "bg-[#D4AF37] text-slate-950 font-black shadow-sm" : "text-zinc-500 dark:text-rose-100/50 hover:text-zinc-900 dark:hover:text-white bg-transparent"
-                          }`}
-                        >
-                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                          <span>Paystack Gateway</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod("opay")}
-                          className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer border-0 ${
-                            paymentMethod === "opay" ? "bg-[#D4AF37] text-slate-950 font-black shadow-sm" : "text-zinc-500 dark:text-rose-100/50 hover:text-zinc-900 dark:hover:text-white bg-transparent"
-                          }`}
-                        >
-                          <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                          <span>OPay Transfer</span>
-                        </button>
+                      <div className="bg-zinc-100 dark:bg-zinc-950 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
+                          <span className="text-xs font-black uppercase text-zinc-800 dark:text-zinc-200">Bank Transfer / OPay Direct</span>
+                        </div>
+                        <span className="text-[10px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] px-2 py-0.5 rounded">Verified Channel</span>
                       </div>
                     </div>
 
@@ -1101,12 +1068,7 @@ export default function StudentPortal() {
                         ) : (
                           <>
                             <CreditCard className="h-4 w-4 text-slate-950" />
-                            <span>
-                              {paymentMethod === "paystack" 
-                                ? `Pay via Paystack (₦${getAmountToPay().toLocaleString()})`
-                                : `Initiate OPay Transfer (₦${getAmountToPay().toLocaleString()})`
-                              }
-                            </span>
+                            <span>Submit Application (₦{getAmountToPay().toLocaleString()})</span>
                           </>
                         )}
                       </button>

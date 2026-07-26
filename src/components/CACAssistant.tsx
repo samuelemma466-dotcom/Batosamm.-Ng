@@ -45,23 +45,7 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
     return () => window.removeEventListener("bato_prices_updated", handlePricesUpdated);
   }, []);
   
-  // Paystack Script Loader Integration
-  const [paystackLoaded, setPaystackLoaded] = useState(false);
 
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.src = "https://js.paystack.co/v1/inline.js";
-    script.async = true;
-    script.onload = () => setPaystackLoaded(true);
-    document.body.appendChild(script);
-    return () => {
-      try {
-        document.body.removeChild(script);
-      } catch (e) {
-        // safe bypass
-      }
-    };
-  }, []);
 
   // Dashboard Sub-categories: "CAC" | "TIN"
   const [activePortal, setActivePortal] = useState<"CAC" | "TIN">("CAC");
@@ -170,7 +154,7 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
   // Repaired & connected state parameters
   const [filingCompleted, setFilingCompleted] = useState(false);
   const [filingReceipt, setFilingReceipt] = useState<any>(null);
-  const [paymentMethod, setPaymentMethod] = useState<"paystack" | "opay">("paystack");
+  const [paymentMethod, setPaymentMethod] = useState<"opay">("opay");
   const [showOPayModal, setShowOPayModal] = useState(false);
   const [opayVerifying, setOpayVerifying] = useState(false);
   const [opayRef, setOpayRef] = useState("");
@@ -481,7 +465,7 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
     }
   };
 
-  const completeCACRegistration = async (paystackRef: string, proofUrl?: string) => {
+  const completeCACRegistration = async (txnRef: string, proofUrl?: string) => {
     setLoading(true);
     setError("");
     const cleanName = nameOption1.toUpperCase().trim();
@@ -494,7 +478,7 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
       `• *Structure:* ${businessType}\n` +
       `• *Applicant:* ${surname} ${firstName}\n` +
       `• *Contact Phone:* ${applicantPhone}\n` +
-      `• *Filing Cost:* $${amountInUSD.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${paystackRef})\n` +
+      `• *Filing Cost:* $${amountInUSD.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${txnRef})\n` +
       `• *ID Type / Number:* ${idType} (${idNumber})\n\n` +
       `Hi Bato Sam, let's initiate official corporate registration! Payment of $${amountInUSD.toFixed(2)} USD is uploaded for verification.`
     );
@@ -573,7 +557,8 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
       businessName: cleanName,
       entityType: businessType,
       industry: industry,
-      status: `Awaiting Approval (₦${Math.round(amountInUSD * 1500).toLocaleString()})`, // Set status to Awaiting Approval for manual payment
+      status: "Pending",
+      paymentRef: txnRef,
       timestamp: new Date().toISOString(),
       whatsappMessage: `https://wa.me/${phoneNum}?text=${waText}`,
       totalCost: amountInUSD,
@@ -610,10 +595,9 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
       return;
     }
 
-    // Always show the Bank Transfer Modal
-    const generatedRef = `BATO-CAC-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOpayRef(generatedRef);
-    setShowOPayModal(true);
+    // Direct Test Run Submission Mode (No Payment Gateway required)
+    const generatedRef = `DIRECT-TEST-CAC-${Math.floor(100000 + Math.random() * 900000)}`;
+    completeCACRegistration(generatedRef);
   };
 
   const calculateFees = () => {
@@ -2033,41 +2017,15 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
                   {/* Payment Method Selector */}
                   <div className="space-y-2 pt-2">
                     <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-                      Choose Gateway / Checkout Channel
+                      Payment Channel
                     </label>
-                    <div className="grid grid-cols-2 gap-2 bg-zinc-50 p-1 rounded-[16px] border border-zinc-200/50">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("paystack")}
-                        className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          paymentMethod === "paystack" ? "bg-white text-black font-black" : "text-zinc-500 hover:text-[#1D1D1F]"
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                        <span>Paystack Gateway</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPaymentMethod("opay");
-                          if (!opayRef) {
-                            setOpayRef(`OPAY-CAC-${Math.floor(100000 + Math.random() * 900000)}`);
-                          }
-                        }}
-                        className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          paymentMethod === "opay" ? "bg-white text-black font-black" : "text-zinc-500 hover:text-[#1D1D1F]"
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                        <span>OPay Transfer</span>
-                      </button>
+                    <div className="bg-zinc-50 p-3 rounded-[16px] border border-zinc-200/80 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
+                        <span className="text-xs font-black uppercase tracking-wider text-zinc-900">Direct Submission / OPay Merchant</span>
+                      </div>
+                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-md">Verified Channel</span>
                     </div>
-                    <p className="text-[9px] text-zinc-400 font-semibold leading-relaxed">
-                      {paymentMethod === "paystack" 
-                        ? "Process statutory fees via card, bank, or USSD using Nigeria's leading secure checkout gateway."
-                        : "Pay via instant transfer directly to Bato Sam Nig's verified OPay merchant account for manual validation."
-                      }
-                    </p>
                   </div>
 
                   {error && (
@@ -2087,25 +2045,19 @@ export default function CACAssistant({ prefilledName, onClearPrefilled }: CACAss
                       Modify
                     </button>
                     <button
-                      onClick={() => {
-                        if (paymentMethod === "paystack") {
-                          handleProceedToPayment();
-                        } else {
-                          setShowOPayModal(true);
-                        }
-                      }}
+                      onClick={() => handleProceedToPayment()}
                       disabled={loading}
-                      className="w-2/3 rounded-[16px] bg-black hover:bg-zinc-950 border border-zinc-200 text-[#1D1D1F] py-3.5 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-black/10"
+                      className="w-2/3 rounded-[16px] bg-black hover:bg-zinc-950 border border-zinc-200 text-white py-3.5 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-black/10"
                     >
                       {loading ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin text-[#1D1D1F]" />
+                          <Loader2 className="h-4 w-4 animate-spin text-white" />
                           <span>Processing...</span>
                         </>
                       ) : (
                         <>
-                          <ShieldCheck className="h-4.5 w-4.5 text-[#1D1D1F]" />
-                          <span>{paymentMethod === "paystack" ? "Pay via Paystack" : "Initiate OPay Transfer"}</span>
+                          <ShieldCheck className="h-4.5 w-4.5 text-white" />
+                          <span>Submit CAC Registration</span>
                         </>
                       )}
                     </button>

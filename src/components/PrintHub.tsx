@@ -36,25 +36,6 @@ export default function PrintHub() {
   // Configurator Steps
   const [currentStep, setCurrentStep] = useState(1);
 
-  
-  // Paystack Script Loader Integration
-  const [paystackLoaded, setPaystackLoaded] = useState(false);
-
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.src = "https://js.paystack.co/v1/inline.js";
-    script.async = true;
-    script.onload = () => setPaystackLoaded(true);
-    document.body.appendChild(script);
-    return () => {
-      try {
-        document.body.removeChild(script);
-      } catch (e) {
-        // safe bypass
-      }
-    };
-  }, []);
-
   // Auto-fill customer details from user profile
   useEffect(() => {
     try {
@@ -239,7 +220,7 @@ export default function PrintHub() {
   // Connected success and payment states
   const [printCompleted, setPrintCompleted] = useState(false);
   const [printReceipt, setPrintReceipt] = useState<any>(null);
-  const [paymentMethod, setPaymentMethod] = useState<"paystack" | "opay">("paystack");
+  const [paymentMethod, setPaymentMethod] = useState<"opay">("opay");
   const [showOPayModal, setShowOPayModal] = useState(false);
   const [opayVerifying, setOpayVerifying] = useState(false);
   const [opayRef, setOpayRef] = useState("");
@@ -697,11 +678,11 @@ export default function PrintHub() {
   };
 
   // Complete Print order saving logic after successful payment verification
-  const completePrintOrder = async (paystackRef: string, proofUrl?: string) => {
+  const completePrintOrder = async (txnRef: string, proofUrl?: string) => {
     setLoading(true);
     let finalFileName = fileName;
     
-    let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Manual Bank Transfer Ref: ${paystackRef}]`;
+    let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Manual Bank Transfer Ref: ${txnRef}]`;
     if (selectedBusiness) {
       finalInstructions += ` [Linked Registered CAC Business: ${selectedBusiness}]`;
     }
@@ -734,7 +715,7 @@ export default function PrintHub() {
         `• File Target: ${finalFileName}\n` +
         `${summaryString}\n` +
         `• Instructions: ${instructions || "No special requests."}\n` +
-        `• Cost Evaluation: $${totalCost.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${paystackRef})\n\n` +
+        `• Cost Evaluation: $${totalCost.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${txnRef})\n\n` +
         `Please process my document spooling immediately!`
       );
 
@@ -748,7 +729,8 @@ export default function PrintHub() {
         finishing,
         instructions: finalInstructions,
         totalCost,
-        status: `Awaiting Approval (₦${Math.round(totalCost * pricing.nairaRate).toLocaleString()})`, // Set status to Awaiting Approval for manual screenshot
+        status: "Pending",
+        paymentRef: txnRef,
         timestamp: new Date().toISOString(),
         whatsappMessage: `https://wa.me/${phone}?text=${waText}`,
         proofUrl: proofUrl || null
@@ -819,10 +801,9 @@ export default function PrintHub() {
       return;
     }
 
-    // Always show the Bank Transfer Modal
-    const generatedRef = `BATO-PRN-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOpayRef(generatedRef);
-    setShowOPayModal(true);
+    // Direct Test Run Submission Mode (No Payment Gateway required)
+    const generatedRef = `DIRECT-TEST-PRN-${Math.floor(100000 + Math.random() * 900000)}`;
+    completePrintOrder(generatedRef);
   };
 
   return (
@@ -2013,29 +1994,14 @@ export default function PrintHub() {
                   {/* Payment Method Choice */}
                   <div className="space-y-2 pt-2">
                     <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      Select Payment Gateway
+                      Payment Channel
                     </label>
-                    <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-[16px] border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("paystack")}
-                        className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer border-0 ${
-                          paymentMethod === "paystack" ? "bg-white text-black font-black shadow-sm" : "text-slate-500 hover:text-black"
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                        <span>Paystack Gateway</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("opay")}
-                        className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer border-0 ${
-                          paymentMethod === "opay" ? "bg-white text-black font-black shadow-sm" : "text-slate-500 hover:text-black"
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                        <span>OPay Transfer</span>
-                      </button>
+                    <div className="bg-slate-100 p-2 rounded-[16px] border border-slate-200 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
+                        <span className="text-xs font-black uppercase tracking-wider text-slate-800">Bank Transfer / OPay Merchant</span>
+                      </div>
+                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">Direct Test / Manual Verify</span>
                     </div>
                   </div>
 
@@ -2087,7 +2053,7 @@ export default function PrintHub() {
                     ) : (
                       <>
                         <Printer className="h-4 w-4 text-white" />
-                        <span>{paymentMethod === "paystack" ? "Authorize & Pay (Paystack)" : "Initiate OPay Transfer"}</span>
+                        <span>Submit Print Job Order</span>
                       </>
                     )}
                   </button>

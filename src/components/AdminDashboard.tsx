@@ -28,7 +28,10 @@ import {
   Sparkles, 
   Smartphone,
   CheckCircle,
-  Settings
+  Settings,
+  Wrench,
+  FileCheck,
+  FileSignature
 } from "lucide-react";
 import { getStoredJobs, JobItem, clearAllJobs, updateJobStatus, assignJobToStaff } from "../utils/localStorage";
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
@@ -54,12 +57,46 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [expandedFolder, setExpandedFolder] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState({ visitors: 0, shares: 0 });
 
+  // Job Inspection & Files Detail Modal State
+  const [selectedJobDetails, setSelectedJobDetails] = useState<JobItem | null>(null);
+  const [staffWorkNote, setStaffWorkNote] = useState("");
+  const [completionFileUrl, setCompletionFileUrl] = useState("");
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+
+  const handleSaveJobDetails = async () => {
+    if (!selectedJobDetails) return;
+    setIsSavingDetails(true);
+
+    const updatedJob = {
+      ...selectedJobDetails,
+      staffNotes: staffWorkNote,
+      outputFileUrl: completionFileUrl
+    };
+
+    updateJobStatus(updatedJob.id, updatedJob.status);
+    const stored = getStoredJobs();
+    const newJobsList = stored.map((j) => (j.id === updatedJob.id ? { ...j, ...updatedJob } : j));
+    localStorage.setItem("vanguard_pending_jobs", JSON.stringify(newJobsList));
+    window.dispatchEvent(new Event("vanguard_jobs_updated"));
+
+    try {
+      const { updateOrderStatusInSupabase } = await import("../utils/supabase");
+      await updateOrderStatusInSupabase(updatedJob.id, updatedJob.status);
+    } catch (err) {
+      console.warn("Supabase update bypass:", err);
+    }
+
+    loadJobs();
+    setSelectedJobDetails(updatedJob);
+    setIsSavingDetails(false);
+    alert(`Job ${updatedJob.id} progress and details updated successfully!`);
+  };
+
   // Custom Admin Panels & Integration Settings
   const [adminTab, setAdminTab] = useState<"pipelines" | "analytics" | "settings">("pipelines");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [crmPhoneInput, setCrmPhoneInput] = useState("2349043017213");
-  const [paystackPubKey, setPaystackPubKey] = useState("");
   const [supabaseUrlInput, setSupabaseUrlInput] = useState("");
   const [supabaseKeyInput, setSupabaseKeyInput] = useState("");
   const [testStatus, setTestStatus] = useState<"idle" | "testing" | "success" | "error">("idle");
@@ -103,13 +140,11 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     const key = localStorage.getItem("bato_gemini_api_key") || "";
     const model = localStorage.getItem("bato_gemini_model") || "gemini-2.5-flash";
     const phone = localStorage.getItem("vanguard_whatsapp_phone") || "2349043017213";
-    const pKey = localStorage.getItem("bato_sam_paystack_public_key") || "pk_test_bato_sam_digital_hub_9999_secret_key";
     const sUrl = localStorage.getItem("bato_sam_supabase_url") || "https://hmxipypodquyodgwngjt.supabase.co";
     const sKey = localStorage.getItem("bato_sam_supabase_key") || "sb_publishable_zWeQHBetKMtBcy3ZMEY_Xg_w4jujMFG";
     setApiKeyInput(key);
     setSelectedModel(model);
     setCrmPhoneInput(phone);
-    setPaystackPubKey(pKey);
     setSupabaseUrlInput(sUrl);
     setSupabaseKeyInput(sKey);
 
@@ -228,7 +263,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     e.preventDefault();
     localStorage.setItem("bato_gemini_api_key", apiKeyInput.trim());
     localStorage.setItem("bato_gemini_model", selectedModel);
-    localStorage.setItem("bato_sam_paystack_public_key", paystackPubKey.trim());
     localStorage.setItem("bato_sam_supabase_url", supabaseUrlInput.trim());
     localStorage.setItem("bato_sam_supabase_key", supabaseKeyInput.trim());
     
@@ -698,6 +732,18 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                               {/* Skills / Course */}
                               <td className="p-4">
                                 <p className="text-yellow-500 font-extrabold max-w-[180px] leading-tight">{job.course}</p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedJobDetails(job);
+                                    setStaffWorkNote((job as any).staffNotes || "");
+                                    setCompletionFileUrl((job as any).outputFileUrl || "");
+                                  }}
+                                  className="mt-2 inline-flex items-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-black px-2.5 py-1.5 text-[9px] uppercase tracking-wider shadow-sm transition-all cursor-pointer"
+                                >
+                                  <FolderOpen className="h-3.5 w-3.5" />
+                                  <span>Open Details & Files</span>
+                                </button>
                               </td>
 
                               {/* Payment Proof Column */}
@@ -909,6 +955,18 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                   {job.type === "ACADEMY_ENROLLMENT" && (
                                     <p className="text-[10px] text-zinc-400 font-mono">{job.email}</p>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedJobDetails(job);
+                                      setStaffWorkNote((job as any).staffNotes || "");
+                                      setCompletionFileUrl((job as any).outputFileUrl || "");
+                                    }}
+                                    className="mt-1.5 inline-flex items-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-black px-2.5 py-1.5 text-[9px] uppercase tracking-wider shadow-sm transition-all cursor-pointer"
+                                  >
+                                    <FolderOpen className="h-3.5 w-3.5" />
+                                    <span>Open Details & Files</span>
+                                  </button>
                                 </div>
                               </td>
                               
@@ -1350,23 +1408,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                     <div className="flex-grow border-t border-zinc-200/50"></div>
                     <span className="flex-shrink mx-4 text-[9px] font-mono font-bold text-slate-600 uppercase tracking-widest">GATEWAYS & PERSISTENCE</span>
                     <div className="flex-grow border-t border-zinc-200/50"></div>
-                  </div>
-
-                  {/* Paystack Public Key */}
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-mono font-black uppercase tracking-widest text-zinc-500">
-                      Paystack Public Key
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="pk_test_..."
-                      value={paystackPubKey}
-                      onChange={(e) => setPaystackPubKey(e.target.value)}
-                      className="w-full rounded-[24px] border border-zinc-200/80 bg-zinc-50/30 px-4 py-3 text-xs text-[#1D1D1F] placeholder-zinc-400 outline-none focus:border-zinc-400 transition-all font-mono"
-                    />
-                    <p className="text-[10px] text-zinc-400 leading-normal font-semibold">
-                      This key initializes the Paystack Inline Checkout overlay on Student Academy, Print Station, and CAC Registrations.
-                    </p>
                   </div>
 
                   {/* Supabase URL & Anon Key */}
@@ -1907,6 +1948,466 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                   Confirm & Dismiss
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Full Job Inspection & Files Work Desk Modal */}
+        {selectedJobDetails && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+            <div className="w-full max-w-5xl rounded-[32px] border border-zinc-200 bg-white p-6 sm:p-8 space-y-6 shadow-2xl relative my-auto max-h-[90vh] overflow-y-auto text-zinc-800">
+              
+              {/* Modal Header */}
+              <div className="flex items-start justify-between border-b border-zinc-100 pb-5">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-xs font-black uppercase text-amber-600 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                      ID: {selectedJobDetails.id}
+                    </span>
+                    <span className="text-xs font-extrabold uppercase px-2.5 py-1 rounded-md bg-zinc-100 text-zinc-700">
+                      {selectedJobDetails.type === "CAC_REGISTRATION" ? "CAC Corporate Filing" : selectedJobDetails.type === "PRINT_ORDER" ? "Print Station Job" : "Jovibe Academy Enrollment"}
+                    </span>
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800">
+                      Status: {selectedJobDetails.status || "Pending"}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-black text-zinc-900 tracking-tight">
+                    {selectedJobDetails.type === "CAC_REGISTRATION" ? selectedJobDetails.businessName : selectedJobDetails.type === "PRINT_ORDER" ? selectedJobDetails.fileName : selectedJobDetails.fullName}
+                  </h3>
+                  <p className="text-xs text-zinc-500 font-medium">
+                    Submitted: {new Date(selectedJobDetails.timestamp).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedJobDetails(null)}
+                  className="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  ✕ Close
+                </button>
+              </div>
+
+              {/* Main 2-Column Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                {/* Left Column: Complete Request Details (7 Cols) */}
+                <div className="lg:col-span-7 space-y-6">
+                  
+                  {/* Customer Information Card */}
+                  <div className="bg-zinc-50 rounded-2xl p-5 border border-zinc-200/80 space-y-3">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 flex items-center gap-2">
+                      <Users className="h-4 w-4 text-zinc-700" />
+                      Customer Contact & Logistics
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <p className="text-[10px] text-zinc-400 font-bold uppercase">Customer Name</p>
+                        <p className="font-extrabold text-zinc-900">{selectedJobDetails.fullName || ((selectedJobDetails as any).surname ? `${(selectedJobDetails as any).surname} ${(selectedJobDetails as any).firstName || ""}` : "Customer")}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400 font-bold uppercase">Phone Number</p>
+                        <p className="font-extrabold text-zinc-900 flex items-center gap-1">
+                          <Smartphone className="h-3 w-3 text-zinc-500" />
+                          {getCustomerPhone(selectedJobDetails)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400 font-bold uppercase">Email Address</p>
+                        <p className="font-bold text-zinc-700 font-mono truncate">{selectedJobDetails.email || "No email provided"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400 font-bold uppercase">Assigned Staff</p>
+                        <p className="font-bold text-indigo-600">{selectedJobDetails.assignedToName || "Unassigned"}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Technical Specifications Section */}
+                  <div className="bg-white rounded-2xl p-5 border border-zinc-200 space-y-4">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-zinc-700" />
+                      Full Application & Service Parameters
+                    </h4>
+
+                    {/* CAC REGISTRATION SPECIFICS */}
+                    {selectedJobDetails.type === "CAC_REGISTRATION" && (() => {
+                      let cac: any = null;
+                      try {
+                        cac = selectedJobDetails.cacData ? JSON.parse(selectedJobDetails.cacData) : null;
+                      } catch (e) {}
+                      return (
+                        <div className="space-y-4 text-xs">
+                          <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl space-y-1">
+                            <p className="text-[10px] font-bold uppercase text-amber-800">Proposed Business Names</p>
+                            <p className="font-extrabold text-zinc-900">1. {cac?.companyIdentity?.nameOption1 || selectedJobDetails.businessName}</p>
+                            {cac?.companyIdentity?.nameOption2 && <p className="font-semibold text-zinc-700">2. {cac.companyIdentity.nameOption2}</p>}
+                            {cac?.companyIdentity?.nameOption3 && <p className="font-semibold text-zinc-700">3. {cac.companyIdentity.nameOption3}</p>}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3 bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                            <div>
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase">Entity Structure</p>
+                              <p className="font-bold text-zinc-900">{selectedJobDetails.entityType}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase">Industry / Sector</p>
+                              <p className="font-bold text-zinc-900">{selectedJobDetails.industry}</p>
+                            </div>
+                            {cac?.companyIdentity?.shareCapital && (
+                              <div>
+                                <p className="text-[10px] text-zinc-400 font-bold uppercase">Share Capital</p>
+                                <p className="font-bold text-emerald-700">₦{Number(cac.companyIdentity.shareCapital).toLocaleString()}</p>
+                              </div>
+                            )}
+                            {cac?.meansOfId && (
+                              <div>
+                                <p className="text-[10px] text-zinc-400 font-bold uppercase">Means of ID</p>
+                                <p className="font-bold text-zinc-900">{cac.meansOfId.idType}: {cac.meansOfId.idNumber}</p>
+                              </div>
+                            )}
+                          </div>
+
+                          {cac?.companyIdentity?.memorandumObject && (
+                            <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase mb-1">Business Objectives</p>
+                              <p className="text-zinc-700 font-medium leading-relaxed">{cac.companyIdentity.memorandumObject}</p>
+                            </div>
+                          )}
+
+                          {/* Address details */}
+                          {cac?.homeAddress && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                              <div>
+                                <p className="text-[10px] text-zinc-400 font-bold uppercase">Home Address</p>
+                                <p className="text-zinc-800 font-medium">{cac.homeAddress.houseNum} {cac.homeAddress.street}, {cac.homeAddress.city}, {cac.homeAddress.lga} LGA, {cac.homeAddress.state} State</p>
+                              </div>
+                              {cac?.businessAddress && (
+                                <div>
+                                  <p className="text-[10px] text-zinc-400 font-bold uppercase">Business Office Address</p>
+                                  <p className="text-zinc-800 font-medium">{cac.businessAddress.houseNum} {cac.businessAddress.street}, {cac.businessAddress.city}, {cac.businessAddress.lga} LGA, {cac.businessAddress.state} State</p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Key People */}
+                          {(cac?.director?.name || cac?.shareholder?.name || cac?.witness?.name) && (
+                            <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-100 space-y-2">
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase">Key Officers & Directors</p>
+                              {cac.director?.name && <p className="text-zinc-800"><strong>Director:</strong> {cac.director.name} ({cac.director.city}, {cac.director.state})</p>}
+                              {cac.shareholder?.name && <p className="text-zinc-800"><strong>Shareholder:</strong> {cac.shareholder.name}</p>}
+                              {cac.witness?.name && <p className="text-zinc-800"><strong>Witness:</strong> {cac.witness.name}</p>}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* PRINT ORDER SPECIFICS */}
+                    {selectedJobDetails.type === "PRINT_ORDER" && (
+                      <div className="space-y-4 text-xs">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Service Category</p>
+                            <p className="font-extrabold text-emerald-700">{selectedJobDetails.jobType}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Page Count</p>
+                            <p className="font-extrabold text-zinc-900">{selectedJobDetails.pages} Pages</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Color & Printing</p>
+                            <p className="font-extrabold text-zinc-900">{selectedJobDetails.colorMode}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Binding / Finishing</p>
+                            <p className="font-extrabold text-zinc-900">{selectedJobDetails.finishing || "None"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Attached File Name</p>
+                            <p className="font-mono font-extrabold text-zinc-900 truncate">{selectedJobDetails.fileName}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Total Cost</p>
+                            <p className="font-extrabold text-emerald-600">₦{Math.round((selectedJobDetails.totalCost || 10) * 1500).toLocaleString()}</p>
+                          </div>
+                        </div>
+
+                        {selectedJobDetails.instructions && (
+                          <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase mb-1">Special Instructions & Delivery</p>
+                            <p className="text-zinc-800 leading-relaxed font-medium">{selectedJobDetails.instructions}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ACADEMY ENROLLMENT SPECIFICS */}
+                    {selectedJobDetails.type === "ACADEMY_ENROLLMENT" && (
+                      <div className="space-y-4 text-xs">
+                        <div className="bg-indigo-50/60 p-3 rounded-xl border border-indigo-200/80 space-y-1">
+                          <p className="text-[10px] text-indigo-800 font-bold uppercase">Applied Course / Skills</p>
+                          <p className="font-extrabold text-indigo-950 text-sm">{selectedJobDetails.course}</p>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Date of Birth</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.dob || "N/A"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Gender</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.gender || "N/A"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Nationality</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.nationality || "Nigerian"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">Religion</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.religion || "N/A"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">State of Origin</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.stateOfOrigin || "N/A"}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase">LGA & Town</p>
+                            <p className="font-bold text-zinc-900">{selectedJobDetails.lga} • {selectedJobDetails.town}</p>
+                          </div>
+                        </div>
+
+                        {selectedJobDetails.address && (
+                          <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                            <p className="text-[10px] text-zinc-400 font-bold uppercase mb-1">Residential Address</p>
+                            <p className="text-zinc-800 font-medium">{selectedJobDetails.address}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                  </div>
+
+                </div>
+
+                {/* Right Column: Files & Work Execution Panel (5 Cols) */}
+                <div className="lg:col-span-5 space-y-6">
+                  
+                  {/* Uploaded Documents & Media Files Box */}
+                  <div className="bg-zinc-50 rounded-2xl p-5 border border-zinc-200 space-y-4">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 flex items-center gap-2">
+                      <FolderOpen className="h-4 w-4 text-emerald-600" />
+                      Uploaded Documents & File Attachments
+                    </h4>
+
+                    {/* Check for files in job */}
+                    <div className="space-y-3">
+                      {/* Document file 1 */}
+                      {selectedJobDetails.fileName && (
+                        <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 overflow-hidden">
+                            <FileText className="h-5 w-5 text-emerald-600 shrink-0" />
+                            <div className="truncate">
+                              <p className="text-xs font-extrabold text-zinc-900 truncate">{selectedJobDetails.fileName}</p>
+                              <p className="text-[10px] text-zinc-400">Primary Customer File</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              alert(`Accessing file: ${selectedJobDetails.fileName}. Browser download channel initiated.`);
+                            }}
+                            className="bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-[10px] uppercase px-2.5 py-1.5 rounded-lg shrink-0 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>Download</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Payment proof / Attachment */}
+                      {selectedJobDetails.proofUrl && (
+                        <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-extrabold text-zinc-900 flex items-center gap-1.5">
+                              <FileImage className="h-4 w-4 text-amber-500" />
+                              Attached Proof / ID Image
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProofUrl(selectedJobDetails.proofUrl || null)}
+                              className="text-[10px] font-extrabold uppercase text-amber-600 hover:underline cursor-pointer"
+                            >
+                              Expand Fullscreen
+                            </button>
+                          </div>
+                          <div className="rounded-lg overflow-hidden border border-zinc-200 max-h-36 bg-zinc-100 flex items-center justify-center">
+                            <img
+                              src={selectedJobDetails.proofUrl}
+                              alt="Customer attachment preview"
+                              referrerPolicy="no-referrer"
+                              className="max-h-36 object-contain"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* CAC Uploaded URLs if any */}
+                      {selectedJobDetails.type === "CAC_REGISTRATION" && (() => {
+                        let cac: any = null;
+                        try {
+                          cac = selectedJobDetails.cacData ? JSON.parse(selectedJobDetails.cacData) : null;
+                        } catch (e) {}
+                        if (!cac?.uploads) return null;
+                        const uploads = cac.uploads;
+                        return (
+                          <div className="space-y-2 pt-1">
+                            {uploads.idCardUrl && (
+                              <div className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs flex items-center justify-between">
+                                <span className="font-bold text-zinc-800 flex items-center gap-1">
+                                  <FileCheck className="h-3.5 w-3.5 text-blue-600" /> ID Card Document
+                                </span>
+                                <a href={uploads.idCardUrl} target="_blank" rel="noreferrer" className="text-[10px] font-extrabold uppercase text-blue-600 hover:underline">
+                                  View File
+                                </a>
+                              </div>
+                            )}
+                            {uploads.passportUrl && (
+                              <div className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs flex items-center justify-between">
+                                <span className="font-bold text-zinc-800 flex items-center gap-1">
+                                  <FileImage className="h-3.5 w-3.5 text-emerald-600" /> Passport Photograph
+                                </span>
+                                <a href={uploads.passportUrl} target="_blank" rel="noreferrer" className="text-[10px] font-extrabold uppercase text-emerald-600 hover:underline">
+                                  View Photo
+                                </a>
+                              </div>
+                            )}
+                            {uploads.signatureUrl && (
+                              <div className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs flex items-center justify-between">
+                                <span className="font-bold text-zinc-800 flex items-center gap-1">
+                                  <FileSignature className="h-3.5 w-3.5 text-amber-600" /> Official Signature
+                                </span>
+                                <a href={uploads.signatureUrl} target="_blank" rel="noreferrer" className="text-[10px] font-extrabold uppercase text-amber-600 hover:underline">
+                                  View Signature
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Staff Work Execution & Progress Update Form */}
+                  <div className="bg-zinc-900 text-white rounded-2xl p-5 border border-zinc-800 space-y-4 shadow-xl">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                      <Wrench className="h-4 w-4 text-amber-400" />
+                      Staff Work Execution & Progress Notes
+                    </h4>
+
+                    <div className="space-y-3 text-xs">
+                      
+                      {/* Status Selector */}
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold uppercase text-zinc-400 mb-1">
+                          Update Job Status
+                        </label>
+                        <select
+                          value={selectedJobDetails.status || "Pending"}
+                          onChange={(e) => {
+                            const newStatus = e.target.value;
+                            setSelectedJobDetails({ ...selectedJobDetails, status: newStatus });
+                          }}
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:border-amber-400"
+                        >
+                          <option value="Pending">Pending Review</option>
+                          <option value="Working on it">Working on it (In Progress)</option>
+                          <option value="Awaiting Approval">Awaiting Customer Approval</option>
+                          <option value="Ready for Pickup">Ready for Pickup / Delivered</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                      </div>
+
+                      {/* Staff Reassignment */}
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold uppercase text-zinc-400 mb-1">
+                          Assign Fulfillment Officer
+                        </label>
+                        <select
+                          value={selectedJobDetails.assignedTo || ""}
+                          onChange={(e) => {
+                            const staffId = e.target.value;
+                            const staffName = activeStaff.find((s) => s.id === staffId)?.fullName || "Unassigned";
+                            setSelectedJobDetails({ ...selectedJobDetails, assignedTo: staffId, assignedToName: staffName });
+                          }}
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:border-amber-400"
+                        >
+                          <option value="">Unassigned</option>
+                          {activeStaff.map((s) => (
+                            <option key={s.id} value={s.id}>{s.fullName}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Staff Work Progress Notes */}
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold uppercase text-zinc-400 mb-1">
+                          Staff Progress Notes (Sent to Customer Portal)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={staffWorkNote}
+                          onChange={(e) => setStaffWorkNote(e.target.value)}
+                          placeholder="e.g. CAC search approved. RC Certificate in print queue. Document spooled at 300DPI."
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded-xl p-3 text-xs text-zinc-100 outline-none focus:border-amber-400 placeholder:text-zinc-600"
+                        />
+                      </div>
+
+                      {/* Completed File / Certificate URL */}
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold uppercase text-zinc-400 mb-1">
+                          Completed Output / Certificate Download URL
+                        </label>
+                        <input
+                          type="text"
+                          value={completionFileUrl}
+                          onChange={(e) => setCompletionFileUrl(e.target.value)}
+                          placeholder="https://... (URL to completed certificate or document)"
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-400 placeholder:text-zinc-600 font-mono"
+                        />
+                      </div>
+
+                      {/* Action buttons */}
+                      <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleSaveJobDetails}
+                          disabled={isSavingDetails}
+                          className="w-full sm:flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold uppercase text-xs py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <Check className="h-4 w-4" />
+                          <span>{isSavingDetails ? "Saving Progress..." : "Save Job Updates"}</span>
+                        </button>
+
+                        <a
+                          href={selectedJobDetails.whatsappMessage}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold uppercase text-xs px-4 py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          <span>WhatsApp</span>
+                        </a>
+                      </div>
+
+                    </div>
+                  </div>
+
+                </div>
+
+              </div>
+
             </div>
           </div>
         )}

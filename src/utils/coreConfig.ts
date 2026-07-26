@@ -43,7 +43,6 @@ export function initBatoCore() {
     // Seed standard localStorage parameters to ensure zero-setup compatibility for legacy modules
     localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
     localStorage.setItem("bato_gemini_model", "gemini-2.5-flash");
-    localStorage.setItem("bato_sam_paystack_public_key", "pk_live_bato_sam_digital_hub_production");
     
     console.log("⚙️ [Bato Core] Hardcoded engine parameters auto-provisioned successfully.");
     return payload;
