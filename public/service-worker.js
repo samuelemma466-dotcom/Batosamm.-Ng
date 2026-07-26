@@ -1,32 +1,21 @@
-const CACHE_NAME = "bato-sam-v1";
-const ASSETS_TO_CACHE = [
-  "/",
-  "/index.html",
-  "/manifest.json",
-  "/favicon.jpg"
-];
+// BATO SAM DIGITAL HUB - Service Worker
+// STRICT LIVE SERVER CONNECTIVITY MODE (No Stale Offline Data Caching)
 
-// Install Event
+const SW_VERSION = "bato-live-v2";
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log("[Service Worker] Caching app shell and core assets");
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
-  );
+  // Activate SW immediately without waiting
   self.skipWaiting();
 });
 
-// Activate Event
 self.addEventListener("activate", (event) => {
+  // Purge all legacy caches to guarantee zero stale cache state
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            console.log("[Service Worker] Clearing old cache:", cache);
-            return caches.delete(cache);
-          }
+        cacheNames.map((cacheName) => {
+          console.log("[Service Worker] Clearing deprecated cache:", cacheName);
+          return caches.delete(cacheName);
         })
       );
     })
@@ -34,38 +23,31 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Fetch Event
+// Network-Only Fetch Strategy
 self.addEventListener("fetch", (event) => {
-  // Only cache GET requests and ignore chrome-extension or other non-http schemes
+  // Only process standard GET requests
   if (event.request.method !== "GET" || !event.request.url.startsWith(self.location.origin)) {
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-
-      return fetch(event.request)
-        .then((networkResponse) => {
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic") {
-            return networkResponse;
-          }
-
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-
-          return networkResponse;
-        })
-        .catch(() => {
-          // Graceful offline fallback
-          if (event.request.headers.get("accept").includes("text/html")) {
-            return caches.match("/index.html");
-          }
-        });
+    fetch(event.request).catch((err) => {
+      console.warn("[Service Worker] Live Network Request Failed:", event.request.url, err);
+      // Return a 503 Service Unavailable response with custom header so the client app knows network is offline
+      return new Response(
+        JSON.stringify({
+          error: "NO_NETWORK_CONNECTION",
+          message: "Live server connection required. Please check your internet connectivity.",
+        }),
+        {
+          status: 503,
+          statusText: "Service Unavailable",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Bato-Network-Status": "offline",
+          },
+        }
+      );
     })
   );
 });

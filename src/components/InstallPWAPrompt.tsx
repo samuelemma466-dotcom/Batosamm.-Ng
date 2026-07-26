@@ -117,7 +117,7 @@ export default function InstallPWAPrompt() {
               Bato Sam Digital Hub
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed max-w-md">
-              Add our premium platform to your home screen for lightning-fast offline access, custom alerts, and instant CAC status tracker tracking.
+              Add our premium platform to your home screen for a native app experience, live updates, and instant CAC status tracking.
             </p>
           </div>
         </div>

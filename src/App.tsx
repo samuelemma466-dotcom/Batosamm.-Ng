@@ -24,10 +24,61 @@ import { showNativeNotification } from "./utils/notifications";
 import { supabase } from "./utils/supabase";
 import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
-import { Loader2 } from "lucide-react";
+import { Loader2, WifiOff, RefreshCw, Signal, ShieldAlert, Wifi } from "lucide-react";
 
 export default function App() {
   console.log("App Starting... Initializing state variables...");
+
+  // Real-time Network Status State (Strict Live Server Connectivity)
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    return typeof navigator !== "undefined" ? navigator.onLine : true;
+  });
+  const [isCheckingConnection, setIsCheckingConnection] = useState(false);
+
+  const checkLiveConnectivity = async () => {
+    setIsCheckingConnection(true);
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOnline(false);
+      setIsCheckingConnection(false);
+      return;
+    }
+    try {
+      const res = await fetch(`/favicon.jpg?ping=${Date.now()}`, { method: "HEAD", cache: "no-store" });
+      if (res.ok || res.status < 500) {
+        setIsOnline(true);
+      } else {
+        setIsOnline(false);
+      }
+    } catch (e) {
+      setIsOnline(false);
+    } finally {
+      setIsCheckingConnection(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleOnline = () => {
+      checkLiveConnectivity();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    const heartbeat = setInterval(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOnline(false);
+      }
+    }, 12000);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      clearInterval(heartbeat);
+    };
+  }, []);
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(() => {
@@ -529,6 +580,71 @@ export default function App() {
   return (
     <div className="relative min-h-screen bg-[#F5F5F7] text-[#1D1D1F] dark:bg-zinc-950 dark:text-zinc-50 selection:bg-zinc-200 selection:text-black dark:selection:bg-zinc-800 dark:selection:text-white overflow-x-hidden pb-16 md:pb-0 font-sans transition-colors duration-300">
       
+      {/* Real-Time Custom Branded No Internet Connection Screen */}
+      <AnimatePresence>
+        {!isOnline && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[999] flex flex-col items-center justify-center bg-zinc-950 text-white p-6 text-center select-none backdrop-blur-xl"
+          >
+            <div className="max-w-md w-full space-y-6 bg-zinc-900/90 border border-zinc-800 p-8 rounded-[28px] shadow-2xl relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-600 via-amber-500 to-red-600 animate-pulse" />
+              
+              <div className="flex justify-center">
+                <div className="relative flex items-center justify-center h-20 w-20 rounded-2xl bg-red-950/60 border border-red-500/30 text-red-500">
+                  <WifiOff className="h-10 w-10 animate-bounce" />
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500"></span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest bg-red-950/80 text-red-400 border border-red-800/50">
+                  <ShieldAlert className="h-3 w-3" />
+                  STRICT LIVE SERVER MODE ACTIVE
+                </span>
+                <h2 className="text-2xl font-black text-white uppercase tracking-tight">
+                  No Internet Connection
+                </h2>
+                <p className="text-xs text-zinc-400 leading-relaxed font-sans">
+                  BATO SAM Digital Hub requires a live network connection to verify CAC registrations, compute real-time print prices, and sync orders with Supabase. Offline stale content is disabled.
+                </p>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={checkLiveConnectivity}
+                  disabled={isCheckingConnection}
+                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-white hover:bg-zinc-100 text-black py-4 text-xs font-black uppercase tracking-wider transition-all shadow-lg active:scale-[0.98] disabled:opacity-50 cursor-pointer min-h-[48px]"
+                >
+                  {isCheckingConnection ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-black" />
+                      <span>Verifying Live Ping...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-4 w-4 text-black" />
+                      <span>Recheck Connection</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 text-[10px] font-mono text-zinc-500 pt-2 border-t border-zinc-800">
+                <Signal className="h-3 w-3 text-red-500 animate-pulse" />
+                <span>Live Server Heartbeat: Waiting for Connection...</span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Full-Screen Construction Splash Screen */}
       <AnimatePresence>
         {showSplash && (

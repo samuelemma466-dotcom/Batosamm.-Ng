@@ -1,12 +1,14 @@
 {
-  "name": "BATO SAM",
+  "name": "BATO SAM DIGITAL HUB",
   "short_name": "BatoSam",
-  "description": "A high-end corporate digital hub offering CAC registration, digital printing, and academy training.",
+  "description": "Enterprise Corporate Digital Hub: CAC Company & Business Registration, Digital Printing Terminal, and Tech Academy Portal.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0F172A",
-  "theme_color": "#0F172A",
-  "orientation": "portrait",
+  "background_color": "#1D1D1F",
+  "theme_color": "#2563EB",
+  "orientation": "portrait-primary",
+  "categories": ["business", "productivity", "utilities"],
   "icons": [
     {
       "src": "/favicon.jpg",
@@ -19,6 +21,36 @@
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "CAC Registration",
+      "short_name": "CAC Filing",
+      "description": "Start official CAC Company & Business Name registration",
+      "url": "/#cac",
+      "icons": [{ "src": "/favicon.jpg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Print Hub",
+      "short_name": "Print Calc",
+      "description": "Calculate instant digital printing & branding quotes",
+      "url": "/#printing",
+      "icons": [{ "src": "/favicon.jpg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Track Order",
+      "short_name": "Job Tracker",
+      "description": "Check real-time status of your job or filing",
+      "url": "/#track",
+      "icons": [{ "src": "/favicon.jpg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Tech Academy",
+      "short_name": "Academy",
+      "description": "Access tech courses and student portal",
+      "url": "/#academy",
+      "icons": [{ "src": "/favicon.jpg", "sizes": "192x192" }]
     }
   ]
 }
