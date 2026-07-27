@@ -32,9 +32,11 @@ import { saveJob } from "../utils/localStorage";
 import { PaymentReceipt } from "./PaymentReceipt";
 import { createOrderInSupabase, uploadProofToSupabase, sendAdminAlert } from "../utils/supabase";
 import { getCurrentUser } from "../utils/userSession";
+import { StudentProgressTracker } from "./StudentProgressTracker";
 
 export default function StudentPortal() {
   const [step, setStep] = useState(1);
+  const [portalSection, setPortalSection] = useState<"progress" | "enrollment" | "all">("all");
 
   // Share action state & handler
   const [shareNotification, setShareNotification] = useState("");
@@ -373,25 +375,74 @@ export default function StudentPortal() {
             Acquire premium world-class technical skills with FREE tuition. Complete our digital admission form step-by-step, pay for certification, and begin your cohort journey immediately.
           </p>
 
-          {/* Web Share Action */}
-          <div className="mt-5 flex items-center justify-center gap-3">
-             <button
-                onClick={handleShareAcademy}
-                className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-[#D4AF37]/10 hover:bg-zinc-200 dark:hover:bg-[#D4AF37]/20 text-zinc-800 dark:text-[#D4AF37] px-4 py-2 text-xs font-bold tracking-wide transition-all shadow-md cursor-pointer border border-zinc-200 dark:border-[#D4AF37]/30"
-                title="Share Academy Admission portal with your network"
-             >
-                <Share2 className="h-3.5 w-3.5" />
-                <span>Share Academy</span>
-             </button>
-             {shareNotification && (
-                <span className="text-xs text-amber-600 dark:text-yellow-400 font-bold animate-pulse">
-                  {shareNotification}
-                </span>
-             )}
+          {/* Web Share & View Switcher Actions */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <div className="inline-flex items-center gap-1 bg-zinc-200/80 dark:bg-zinc-900 p-1 rounded-full border border-zinc-300 dark:border-zinc-800 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setPortalSection("all")}
+                className={`px-4 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
+                  portalSection === "all"
+                    ? "bg-[#D4AF37] text-slate-950 shadow-md"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                All Views
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPortalSection("progress")}
+                className={`px-4 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                  portalSection === "progress"
+                    ? "bg-[#D4AF37] text-slate-950 shadow-md"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                <Award className="h-3.5 w-3.5" />
+                <span>My Progress & Certifications</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPortalSection("enrollment")}
+                className={`px-4 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                  portalSection === "enrollment"
+                    ? "bg-[#D4AF37] text-slate-950 shadow-md"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                <span>Apply / Intake</span>
+              </button>
+            </div>
+
+            <button
+              onClick={handleShareAcademy}
+              className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-[#D4AF37]/10 hover:bg-zinc-200 dark:hover:bg-[#D4AF37]/20 text-zinc-800 dark:text-[#D4AF37] px-4 py-2 text-xs font-bold tracking-wide transition-all shadow-md cursor-pointer border border-zinc-200 dark:border-[#D4AF37]/30"
+              title="Share Academy Admission portal with your network"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span>Share Academy</span>
+            </button>
+            {shareNotification && (
+              <span className="text-xs text-amber-600 dark:text-yellow-400 font-bold animate-pulse">
+                {shareNotification}
+              </span>
+            )}
           </div>
         </div>
 
+        {/* 📊 VISUAL ACADEMIC PROGRESS & CERTIFICATIONS TRACKER COMPONENT */}
+        {(portalSection === "all" || portalSection === "progress") && (
+          <div className="max-w-6xl mx-auto mb-16">
+            <StudentProgressTracker />
+          </div>
+        )}
+
         {/* 🎓 JOVIBE CODE SKILL TRACKS */}
+        {(portalSection === "all" || portalSection === "enrollment") && (
+          <>
         <div className="max-w-6xl mx-auto mb-12">
           <div className="text-center mb-8">
             <h3 className="text-sm font-black uppercase text-amber-600 dark:text-yellow-500 tracking-wider">
@@ -1185,6 +1236,8 @@ export default function StudentPortal() {
           </div>
 
         </div>
+        </>
+        )}
 
       </div>
     </section>

@@ -29,6 +29,14 @@ export interface BatoCorePayload {
 export function initBatoCore() {
   if (typeof window === "undefined") return null;
 
+  // Always enforce fallback API key in localStorage
+  if (!localStorage.getItem("bato_gemini_api_key")) {
+    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
+    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
+  } else if (localStorage.getItem("bato_gemini_model") === "gemini-2.5-flash") {
+    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
+  }
+
   let existing = localStorage.getItem("_BATO_CORE_");
   if (!existing) {
     const payload: BatoCorePayload = {
@@ -40,16 +48,17 @@ export function initBatoCore() {
     };
     localStorage.setItem("_BATO_CORE_", JSON.stringify(payload));
     
-    // Seed standard localStorage parameters to ensure zero-setup compatibility for legacy modules
-    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
-    localStorage.setItem("bato_gemini_model", "gemini-2.5-flash");
-    
     console.log("⚙️ [Bato Core] Hardcoded engine parameters auto-provisioned successfully.");
     return payload;
   }
 
   try {
-    return JSON.parse(existing) as BatoCorePayload;
+    const parsed = JSON.parse(existing) as BatoCorePayload;
+    if (!parsed.geminiKey) {
+      parsed.geminiKey = BATO_GEMINI_KEY;
+      localStorage.setItem("_BATO_CORE_", JSON.stringify(parsed));
+    }
+    return parsed;
   } catch (e) {
     console.warn("Failed to parse existing core, re-initializing defaults:", e);
     return null;

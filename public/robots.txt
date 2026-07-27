@@ -1,6 +1,13 @@
 User-agent: *
 Allow: /
-Disallow: /api/
-Disallow: /dashboard
+Allow: /sitemap.xml
+Allow: /#cac
+Allow: /#printing
+Allow: /#academy
+Allow: /#track
+Allow: /#kb-*
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /#dashboard
 
 Sitemap: https://batosam.ng/sitemap.xml

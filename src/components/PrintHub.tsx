@@ -24,7 +24,8 @@ import {
   AlertTriangle,
   FileCode,
   FileSignature,
-  Share2
+  Share2,
+  MessageSquare
 } from "lucide-react";
 import { saveJob, getStoredJobs } from "../utils/localStorage";
 import { PaymentReceipt } from "./PaymentReceipt";
@@ -32,6 +33,7 @@ import { uploadFileToSupabase, createOrderInSupabase, uploadProofToSupabase, sen
 import { getPricingConfig } from "../utils/pricingConfig";
 import { enhanceDocumentImage } from "../utils/imageEnhancer";
 import PrintPriceCalculator from "./PrintPriceCalculator";
+import ProductionDiscussionRoom from "./ProductionDiscussionRoom";
 
 export default function PrintHub() {
   // Configurator Steps
@@ -63,8 +65,13 @@ export default function PrintHub() {
   // Maintenance Mode Simulated State
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
+  // Collaborative Staff Concierge Discussion State
+  const [isDiscussionOpen, setIsDiscussionOpen] = useState(false);
+
   // Form State
-  const [jobType, setJobType] = useState<"Print" | "Scan" | "Graphic Design" | "Typing Job">("Print");
+  const [jobType, setJobType] = useState<
+    "Print" | "Scan" | "Graphic Design" | "Typing Job" | "Banners & Large Format" | "Wedding Invitations" | "Event Programs" | "Business Cards" | "Plastic ID Cards"
+  >("Print");
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [fileSize, setFileSize] = useState(0);
@@ -72,7 +79,7 @@ export default function PrintHub() {
   const [quantity, setQuantity] = useState(1);
   const [colorMode, setColorMode] = useState<"Mono" | "Color">("Mono");
   const [sides, setSides] = useState<"Single-Sided" | "Double-Sided">("Single-Sided");
-  const [finishing, setFinishing] = useState<"None" | "Spiral Binding" | "Hardback Cover" | "Laminating" | "Stapling">("None");
+  const [finishing, setFinishing] = useState<"None" | "Spiral Binding" | "Hardback Cover" | "Laminating" | "Stapling" | "UV Spot Coating" | "Soft-Touch Lamination" | "Gold Foil Stamping">("None");
   const [deliveryMethod, setDeliveryMethod] = useState<"Pickup" | "Waybill">("Pickup");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -821,11 +828,19 @@ export default function PrintHub() {
             Configure dynamic print orders and lamination jobs step-by-step. Our high-precision system calculates rates instantly, builds a simulated physical card mockup on the clipboard, and tracks status.
           </p>
           
-          {/* Web Share Action Button */}
-          <div className="mt-5 flex items-center justify-center gap-3">
+          {/* Web Share & Consultation Actions */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+             <button
+                onClick={() => setIsDiscussionOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-950 px-5 py-2.5 text-xs font-black uppercase tracking-wider transition-all shadow-md cursor-pointer border border-slate-900 dark:border-white"
+             >
+                <MessageSquare className="h-4 w-4 text-blue-400 dark:text-blue-600" />
+                <span>Launch Standalone Consultation Portal</span>
+             </button>
+
              <button
                 onClick={handleShare}
-                className="inline-flex items-center gap-2 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:hover:bg-blue-950/80 dark:text-blue-300 px-4 py-2 text-xs font-bold tracking-wide transition-all shadow-sm cursor-pointer border border-blue-100 dark:border-blue-900"
+                className="inline-flex items-center gap-2 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:hover:bg-blue-950/80 dark:text-blue-300 px-4 py-2.5 text-xs font-bold tracking-wide transition-all shadow-sm cursor-pointer border border-blue-100 dark:border-blue-900"
                 title="Share Bato Sam Print Hub with your network"
              >
                 <Share2 className="h-3.5 w-3.5" />
@@ -914,6 +929,15 @@ export default function PrintHub() {
                 setFile(null);
               }}
             />
+
+            <button
+              type="button"
+              onClick={() => setIsDiscussionOpen(true)}
+              className="w-full flex items-center justify-center gap-2 rounded-[20px] bg-slate-900 hover:bg-slate-800 text-white py-3.5 text-xs font-extrabold uppercase tracking-wider transition-all shadow-md cursor-pointer"
+            >
+              <MessageSquare className="h-4 w-4 text-blue-400" />
+              <span>Discuss Design Specs with Assigned Staff</span>
+            </button>
           </div>
         ) : (
           <>
@@ -970,24 +994,51 @@ export default function PrintHub() {
               {/* STEP 1: Upload Files */}
               {currentStep === 1 && (
                 <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="grid grid-cols-4 gap-2">
-                    {(["Print", "Scan", "Graphic Design", "Typing Job"] as const).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => {
-                          setJobType(cat);
-                          setValidationError("");
-                        }}
-                        className={`rounded-[16px] py-3 text-[11px] font-bold border transition-all text-center cursor-pointer ${
-                          jobType === cat
-                            ? "bg-slate-900 text-white border-slate-900 shadow-md"
-                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
+                      Job Category Suite
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { id: "Print", label: "📄 Standard Print" },
+                        { id: "Banners & Large Format", label: "🚩 Banners & Vinyl" },
+                        { id: "Wedding Invitations", label: "💌 Wedding Invitations" },
+                        { id: "Event Programs", label: "📖 Event Programs" },
+                        { id: "Business Cards", label: "🎴 Business Cards" },
+                        { id: "Plastic ID Cards", label: "🪪 Plastic ID Cards" },
+                        { id: "Graphic Design", label: "🎨 Graphic Design" },
+                        { id: "Typing Job", label: "⌨️ Typing & Data" }
+                      ].map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            setJobType(cat.id as any);
+                            setValidationError("");
+                            if (cat.id === "Wedding Invitations") {
+                              setPaperWeight("300gsm");
+                              setFinishing("Soft-Touch Lamination");
+                            } else if (cat.id === "Business Cards") {
+                              setPaperWeight("300gsm");
+                              setFinishing("UV Spot Coating");
+                            } else if (cat.id === "Banners & Large Format") {
+                              setPaperWeight("300gsm");
+                              setFinishing("Laminating");
+                            } else if (cat.id === "Plastic ID Cards") {
+                              setPaperWeight("300gsm");
+                              setFinishing("Laminating");
+                            }
+                          }}
+                          className={`rounded-[16px] py-2.5 px-2 text-[10px] font-extrabold border transition-all text-center cursor-pointer ${
+                            jobType === cat.id
+                              ? "bg-slate-900 text-white border-slate-900 shadow-md scale-[1.02]"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div
@@ -1307,7 +1358,7 @@ export default function PrintHub() {
                   {/* DYNAMIC SPECIFICATIONS ACCORDING TO JOBTYPE (Centralized Configuration Scheme) */}
                   
                   {/* A. PRINTING SPECIFICATIONS */}
-                  {jobType === "Print" && (
+                  {(jobType === "Print" || jobType === "Banners & Large Format" || jobType === "Wedding Invitations" || jobType === "Event Programs" || jobType === "Business Cards" || jobType === "Plastic ID Cards") && (
                     <div className="space-y-6">
                       <div className="grid gap-6 sm:grid-cols-2">
                         <div>
@@ -1798,10 +1849,14 @@ export default function PrintHub() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {[
                         { id: "None", name: "No Finishing", desc: "Loose stacked pages", rate: "Free" },
-                        { id: "Spiral Binding", name: "Spiral Bind", desc: "Plastic comb overlay", rate: "+$3.50" },
-                        { id: "Hardback Cover", name: "Hardcover Book", desc: "Luxury project bound casing", rate: "+$15.00" },
-                        { id: "Laminating", name: "Glass Lamination", desc: "Waterproof seal cover sheets", rate: "+$1.00/page" },
-                        { id: "Stapling", name: "Corner Stapling", desc: "Standard heavy duty staple", rate: "+$0.20" }
+                        { id: "Matte Coating", name: "Matte Finish", desc: "Non-glare smooth texture", rate: "+$0.50/page" },
+                        { id: "Laminating", name: "High-Gloss Photo", desc: "Waterproof glossy seal", rate: "+$1.00/page" },
+                        { id: "UV Spot Coating", name: "UV Spot Coating", desc: "Glossy raised detail overlay", rate: "+$2.50" },
+                        { id: "Soft-Touch Lamination", name: "Soft-Touch Velvet", desc: "Ultra-soft luxury feel", rate: "+$3.00" },
+                        { id: "Gold Foil Stamping", name: "Gold Foil Stamp", desc: "Metallic reflective foil embossing", rate: "+$5.00" },
+                        { id: "Spiral Binding", name: "Spiral Coil Bind", desc: "Plastic comb spine overlay", rate: "+$3.50" },
+                        { id: "Hardback Cover", name: "Hardcover Book", desc: "Luxury bound casing", rate: "+$15.00" },
+                        { id: "Stapling", name: "Corner Stapling", desc: "Heavy duty staple corner", rate: "+$0.20" }
                       ].map((item) => (
                         <button
                           key={item.id}
@@ -2203,6 +2258,16 @@ export default function PrintHub() {
                   🎉 Volume discount applied automatically!
                 </div>
               )}
+
+              {/* Collaborative Staff Concierge Trigger */}
+              <button
+                type="button"
+                onClick={() => setIsDiscussionOpen(true)}
+                className="mt-4 w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white py-3 text-xs font-bold transition-all shadow-sm cursor-pointer"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Discuss Design with Staff Concierge</span>
+              </button>
             </div>
 
             {/* Dynamic Job Tracker Status Timeline */}
@@ -2310,6 +2375,24 @@ export default function PrintHub() {
         )}
 
       </div>
+
+      {/* Production Staff Discussion Concierge Modal */}
+      <ProductionDiscussionRoom
+        isOpen={isDiscussionOpen}
+        onClose={() => setIsDiscussionOpen(false)}
+        customerName={customerName || "Valued Client"}
+        customerEmail={customerEmail || "client@example.com"}
+        onJobCreated={(newJob) => {
+          setTicketId(newJob.id);
+          setActiveTracker({
+            id: newJob.id,
+            status: "Processing",
+            progress: 35,
+            estimatedCompletion: "In Press Calibration",
+            stage: "Offset Calibration"
+          });
+        }}
+      />
 
     </section>
   );

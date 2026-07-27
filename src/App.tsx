@@ -20,7 +20,9 @@ import SidebarMenu from "./components/SidebarMenu";
 import InstallPWAPrompt from "./components/InstallPWAPrompt";
 import DeviceNotificationToast from "./components/DeviceNotificationToast";
 import NotificationPermissionPrompt from "./components/NotificationPermissionPrompt";
+import SEOHead from "./components/SEOHead";
 import { showNativeNotification } from "./utils/notifications";
+import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
 import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
@@ -37,18 +39,15 @@ export default function App() {
 
   const checkLiveConnectivity = async () => {
     setIsCheckingConnection(true);
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setIsOnline(false);
-      setIsCheckingConnection(false);
-      return;
-    }
     try {
-      const res = await fetch(`/favicon.jpg?ping=${Date.now()}`, { method: "HEAD", cache: "no-store" });
-      if (res.ok || res.status < 500) {
-        setIsOnline(true);
-      } else {
-        setIsOnline(false);
-      }
+      const isConnected = await checkLiveConnectivityWithRetry("/favicon.jpg", {
+        maxRetries: 3,
+        initialDelayMs: 500,
+        backoffFactor: 2,
+        jitter: true,
+        timeoutMs: 4000,
+      });
+      setIsOnline(isConnected);
     } catch (e) {
       setIsOnline(false);
     } finally {
@@ -579,6 +578,7 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#F5F5F7] text-[#1D1D1F] dark:bg-zinc-950 dark:text-zinc-50 selection:bg-zinc-200 selection:text-black dark:selection:bg-zinc-800 dark:selection:text-white overflow-x-hidden pb-16 md:pb-0 font-sans transition-colors duration-300">
+      <SEOHead currentTab={currentTab} />
       
       {/* Real-Time Custom Branded No Internet Connection Screen */}
       <AnimatePresence>

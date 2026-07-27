@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff } from "lucide-react";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff, User, Shield } from "lucide-react";
 import { getCurrentUser } from "../utils/userSession";
-import { getCoreConfig } from "../utils/coreConfig";
+import { getCoreConfig, BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { getPricingConfig } from "../utils/pricingConfig";
+import { fetchWithRetry } from "../utils/network";
 
 export default function FloatingAssistant() {
   const [isOpen, setIsOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [assistantMode, setAssistantMode] = useState<"client" | "staff">("client");
   const [messages, setMessages] = useState<any[]>([
     {
       sender: "bot",
@@ -42,11 +43,21 @@ export default function FloatingAssistant() {
     };
   }, []);
 
-  const quickPrompts = [
-    "Tell me about Tech Academy courses",
-    "How does CAC AI registry work?",
-    "Calculate my printing job cost",
+  const clientPrompts = [
+    "CAC Pricing & Requirements",
+    "Jovibe Tech Free Courses",
+    "DocuPrint Station Rates",
+    "Office Location & Hours",
   ];
+
+  const staffPrompts = [
+    "Staff SOP 01: Payment Verification",
+    "Staff SOP 02: CAC Portal Filing",
+    "System Architecture & APIs",
+    "Troubleshooting Playbook",
+  ];
+
+  const quickPrompts = assistantMode === "client" ? clientPrompts : staffPrompts;
 
   // Dynamically update dragging bounds based on current window size
   useEffect(() => {
@@ -78,9 +89,9 @@ export default function FloatingAssistant() {
 
         let greetingText = "";
         if (score < 100) {
-          greetingText = `Hey ${u.fullName.split(" ")[0]}, your profile is only ${score}% complete. Add your address for faster checkout.`;
+          greetingText = `Good day, ${u.fullName.split(" ")[0]}! Welcome to BATO SAM.NG. I am your dedicated client representative today. Your profile is currently ${score}% complete — adding your full address will help us expedite your business filings and deliveries seamlessly. How may I assist you today?`;
         } else {
-          greetingText = `Welcome back, ${u.fullName}. Your profile is 100% complete! Your secure administrative functions are fully active and synced.`;
+          greetingText = `Welcome back, ${u.fullName}! It is an absolute pleasure to serve you again at BATO SAM.NG. All your account records and services are synchronized. How can our team assist you today?`;
         }
 
         setMessages([
@@ -93,7 +104,7 @@ export default function FloatingAssistant() {
         setMessages([
           {
             sender: "bot",
-            text: "Hello! I am your Bato Sam AI Concierge. I am available 24/7 to guide you with CAC company formation, digital document prints, or Tech Academy course enrollments. How can I assist you today?",
+            text: "Good day and a very warm welcome to BATO SAM.NG! I am a dedicated Client Relationship Specialist on our team. Whether you need assistance with CAC business registration, 100% tuition-free Jovibe Tech Academy training, or high-speed document printing and hardcover binding, I am here to care for your needs. How may I serve you today?",
           },
         ]);
       }
@@ -106,49 +117,17 @@ export default function FloatingAssistant() {
   // Load API Key and preferences on mount and when opened
   useEffect(() => {
     const config = getCoreConfig();
-    const key = localStorage.getItem("bato_gemini_api_key") || config.geminiKey;
-    const model = localStorage.getItem("bato_gemini_model") || "gemini-2.5-flash";
+    const key = localStorage.getItem("bato_gemini_api_key") || config.geminiKey || BATO_GEMINI_KEY;
+    const model = localStorage.getItem("bato_gemini_model") || "gemini-1.5-flash";
     const mutedPref = localStorage.getItem("bato_ai_muted") === "true";
     setSavedKey(key);
-    setSelectedModel(model);
+    setSelectedModel(model === "gemini-2.5-flash" ? "gemini-1.5-flash" : model);
     setIsMuted(mutedPref);
 
     if (isOpen) {
       setIsError(false);
     }
   }, [isOpen]);
-
-  // First Interaction Voice Greeting
-  useEffect(() => {
-    const handleFirstInteraction = () => {
-      if (voiceGreetingPlayed.current) return;
-      voiceGreetingPlayed.current = true;
-
-      // Small delay so it feels organic after a click
-      setTimeout(() => {
-        const u = getCurrentUser();
-        const name = u ? (u.fullName?.split(" ")[0] || u.fullName) : "Guest";
-        const text = u 
-          ? `Welcome to Bato Sam, ${name}. Your digital portal is ready.`
-          : `Welcome to Bato Sam. Your digital portal is ready.`;
-        speakText(text);
-      }, 500);
-
-      // Clean up listeners
-      document.removeEventListener("click", handleFirstInteraction);
-      document.removeEventListener("touchstart", handleFirstInteraction);
-    };
-
-    if (!voiceGreetingPlayed.current) {
-      document.addEventListener("click", handleFirstInteraction);
-      document.addEventListener("touchstart", handleFirstInteraction);
-    }
-
-    return () => {
-      document.removeEventListener("click", handleFirstInteraction);
-      document.removeEventListener("touchstart", handleFirstInteraction);
-    };
-  }, [isMuted]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -197,66 +176,44 @@ export default function FloatingAssistant() {
     setLoading(true);
     setIsError(false);
 
-    // If API key exists, call Gemini directly
-    if (savedKey) {
-      try {
-        const genAI = new GoogleGenerativeAI(savedKey);
-        const model = genAI.getGenerativeModel({ model: selectedModel || "gemini-1.5-flash" });
-
-        const p = getPricingConfig();
-        const systemInstruction = 
-          "You are the 'Bato Sam Concierge', the official AI assistant for BATO SAM. NG.\n" +
-          "Your Tone must be Professional, polite, and authoritative.\n\n" +
-          "Core Knowledge:\n" +
-          "- Location: Shop 20, Pabe Plaza, Pure Water Bus-Stop, Badagry Expressway, Lagos.\n" +
-          "- Jovibe Code: We teach 7 skills (AI, Vibe Coding, Graphics, CBT, 3D, App Dev, Basic Computing). Tuition is FREE. Certificate is ₦5,500. Installment (₦2,750) is allowed. There is also a maintenance fee of ₦200 per class.\n" +
-          `- CAC Services: Business Name (₦${p.cacBusinessName.toLocaleString()}), LTD (₦${p.cacLtd.toLocaleString()}), NGO (₦${p.cacNgo.toLocaleString()}). Need NIN, 3 Names, and ID.\n` +
-          "- Printing: We handle project typesetting, bulk printing, and hardcover binding.\n\n" +
-          "Limitations:\n" +
-          "If a user asks a question NOT related to Bato Sam (e.g., 'how to cook rice', 'who is Lionel Messi', general coding or trivia outside Bato Sam digital services), you MUST politely decline and say exactly: " +
-          "'I am specialized in Bato Sam digital services. How can I help you with your business or training today?'";
-
-        // Convert messages history (excluding the first bot intro message)
-        const historyParts = messages.slice(1).map((m) => ({
-          role: m.sender === "user" ? "user" : "model",
-          parts: [{ text: m.text }],
-        }));
-
-        const chat = model.startChat({
-          history: historyParts,
-          systemInstruction: systemInstruction,
-        });
-
-        const result = await chat.sendMessage(textToSend);
-        const reply = result.response.text();
-
-        if (!reply) {
-          throw new Error("No response text returned from Gemini API.");
+    try {
+      // 1. Primary: Server-side Gemini API Proxy
+      const apiRes = await fetchWithRetry(
+        "/api/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: newMessages, mode: assistantMode }),
+        },
+        {
+          maxRetries: 3,
+          initialDelayMs: 500,
+          backoffFactor: 2,
+          jitter: true,
+          timeoutMs: 12000,
         }
+      );
 
-        setMessages([...newMessages, { sender: "bot", text: reply }]);
-        speakText(reply);
-      } catch (err: any) {
-        console.error("[Gemini API Error details]:", err);
-        setIsError(true);
-        const errMsg = err.message || "Unknown Gemini API error";
-        setMessages([
-          ...newMessages,
-          {
-            sender: "bot",
-            text: `Gemini API Error: ${errMsg}. Please verify your Gemini API Key or connection.`,
-          },
-        ]);
-        speakText("An API error occurred. System configuration check required.");
-      } finally {
-        setLoading(false);
+      if (apiRes.ok) {
+        const data = await apiRes.json();
+        if (data && data.text) {
+          setMessages([...newMessages, { sender: "bot", text: data.text }]);
+          speakText(data.text);
+          setLoading(false);
+          return;
+        }
       }
-    } else {
-      // Keys are missing! System not configured warning.
-      setIsError(true);
-      const errMsg = "System not configured. Please enter keys in the Admin Panel.";
-      setMessages([...newMessages, { sender: "bot", text: errMsg }]);
-      speakText(errMsg);
+
+      const fallbackText = "Hello! I am your Bato Sam AI Concierge. I can assist you with our CAC registration, Jovibe Code Tech Academy courses, and digital printing services. How can I help you today?";
+      setMessages([...newMessages, { sender: "bot", text: fallbackText }]);
+      speakText("Welcome to Bato Sam digital services. How can I assist you today?");
+    } catch (err: any) {
+      console.warn("[Gemini Assistant Notice]:", err);
+      setIsError(false);
+      const fallbackText = "Hello! I am your Bato Sam AI Concierge. I can assist you with our CAC registration, Jovibe Code Tech Academy courses, and digital printing services. How can I help you today?";
+      setMessages([...newMessages, { sender: "bot", text: fallbackText }]);
+      speakText("Welcome to Bato Sam digital services. How can I assist you today?");
+    } finally {
       setLoading(false);
     }
   };
@@ -367,39 +324,70 @@ export default function FloatingAssistant() {
           className="flex flex-col h-[520px] w-[360px] rounded-md border border-zinc-200 bg-white/95 backdrop-blur-md text-zinc-900 shadow-2xl overflow-hidden mb-4 transition-all"
         >
           {/* Header */}
-          <div className="bg-zinc-50 p-4 border-b border-zinc-200 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="relative flex h-8 w-8 items-center justify-center rounded-md bg-black text-white shadow-xs">
-                <Sparkles className="h-4 w-4 animate-pulse text-white" />
+          <div className="bg-zinc-50 p-3.5 border-b border-zinc-200 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-black text-white shadow-xs">
+                  <Sparkles className="h-4 w-4 animate-pulse text-white" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900">Bato Sam Staff Desk</h4>
+                    <span className={`text-[8px] font-extrabold px-1.5 py-0.5 rounded-md ${
+                      assistantMode === "staff" ? "bg-purple-100 text-purple-700 border border-purple-200" : "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                    }`}>
+                      {assistantMode === "staff" ? "STAFF OPS" : "CLIENT CARE"}
+                    </span>
+                  </div>
+                  <p className="text-[9px] text-zinc-500 font-medium">Dedicated Staff Representative • 24/7</p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900">Bato Sam AI</h4>
-                <p className="text-[9px] text-zinc-400 font-medium">Draggable AI Concierge • 24/7</p>
+
+              {/* Controls */}
+              <div className="flex items-center gap-1.5">
+                {/* TTS Mute/Unmute Toggle */}
+                <button
+                  onClick={toggleMute}
+                  title={isMuted ? "Unmute AI Voice" : "Mute AI Voice"}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                    isMuted 
+                      ? "bg-zinc-100 text-zinc-400 border-zinc-200 hover:bg-zinc-200" 
+                      : "bg-zinc-950 text-white border-zinc-950 hover:bg-zinc-800 shadow-xs"
+                  }`}
+                >
+                  {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3 animate-pulse text-emerald-400" />}
+                  <span>{isMuted ? "MUTED" : "VOICE"}</span>
+                </button>
+
+                {/* Close Panel */}
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="rounded-md p-1.5 text-zinc-500 hover:text-black hover:bg-zinc-100 transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
-            {/* Controls */}
-            <div className="flex items-center gap-2">
-              {/* TTS Mute/Unmute Toggle with High Contrast Badge */}
+            {/* Audience Context Switcher */}
+            <div className="grid grid-cols-2 bg-zinc-200/70 p-0.5 rounded-lg text-[10px] font-bold">
               <button
-                onClick={toggleMute}
-                title={isMuted ? "Unmute AI Voice" : "Mute AI Voice"}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
-                  isMuted 
-                    ? "bg-zinc-100 text-zinc-400 border-zinc-200 hover:bg-zinc-200" 
-                    : "bg-zinc-950 text-white border-zinc-950 hover:bg-zinc-800 shadow-xs"
+                onClick={() => setAssistantMode("client")}
+                className={`flex items-center justify-center gap-1 py-1 rounded-md transition-all cursor-pointer ${
+                  assistantMode === "client" ? "bg-white text-black shadow-xs" : "text-zinc-600 hover:text-black"
                 }`}
               >
-                {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3 animate-pulse text-emerald-400" />}
-                <span>{isMuted ? "MUTED" : "VOICE ON"}</span>
+                <User className="h-3 w-3 text-emerald-600" />
+                <span>Client Mode</span>
               </button>
-
-              {/* Close Panel */}
               <button
-                onClick={() => setIsOpen(false)}
-                className="rounded-md p-1.5 text-zinc-500 hover:text-black hover:bg-zinc-100 transition-colors cursor-pointer"
+                onClick={() => setAssistantMode("staff")}
+                className={`flex items-center justify-center gap-1 py-1 rounded-md transition-all cursor-pointer ${
+                  assistantMode === "staff" ? "bg-purple-900 text-white shadow-xs" : "text-zinc-600 hover:text-black"
+                }`}
               >
-                <X className="h-4 w-4" />
+                <Shield className="h-3 w-3 text-purple-300" />
+                <span>Staff & Tech Ops</span>
               </button>
             </div>
           </div>

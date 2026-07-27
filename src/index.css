@@ -46,7 +46,13 @@ body {
   color: #1D1D1F;
   overflow-x: hidden;
   letter-spacing: -0.011em;
-  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+}
+
+/* Smooth transition for theme switching & active state selection */
+*, ::before, ::after {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 250ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .font-mono {
@@ -81,159 +87,71 @@ body {
     color: #f4f4f5 !important;
   }
 
-  /* Escape specific hex text color selectors */
-  & .text-\[\#1D1D1F\] {
-    color: #f4f4f5 !important;
-  }
-  & .text-zinc-900 {
-    color: #f4f4f5 !important;
-  }
-  & .text-zinc-800 {
-    color: #e4e4e7 !important;
-  }
-  & .text-zinc-700 {
-    color: #d4d4d8 !important;
-  }
-  & .text-zinc-600 {
-    color: #a1a1aa !important;
-  }
-  & .text-zinc-500 {
-    color: #a1a1aa !important;
-  }
-  & .text-zinc-400 {
-    color: #71717a !important;
-  }
-  & .text-slate-900 {
-    color: #f4f4f5 !important;
-  }
-  & .text-slate-950 {
-    color: #fafafa !important;
-  }
-  & .text-slate-800 {
-    color: #e4e4e7 !important;
-  }
-  & .text-slate-700 {
-    color: #d4d4d8 !important;
-  }
-  & .text-slate-600 {
-    color: #a1a1aa !important;
-  }
-
-  /* Background replacements */
-  & .bg-white {
-    background-color: #18181b !important;
-  }
-  & .bg-zinc-50 {
-    background-color: #121214 !important;
-  }
-  & .bg-slate-50 {
-    background-color: #121214 !important;
-  }
-  & .bg-slate-100 {
-    background-color: #27272a !important;
-  }
-  & .bg-zinc-100 {
-    background-color: #27272a !important;
-  }
-  & .bg-zinc-200 {
-    background-color: #3f3f46 !important;
-  }
-  & .bg-white\/70 {
-    background-color: rgba(24, 24, 27, 0.7) !important;
-  }
-  & .bg-white\/50 {
-    background-color: rgba(24, 24, 27, 0.5) !important;
-  }
-  & .bg-white\/60 {
-    background-color: rgba(24, 24, 27, 0.6) !important;
-  }
-  & .bg-white\/40 {
-    background-color: rgba(39, 39, 42, 0.4) !important;
-  }
-  & .bg-white\/85 {
-    background-color: rgba(24, 24, 27, 0.85) !important;
-  }
-  & .bg-blue-50 {
-    background-color: rgba(30, 58, 138, 0.25) !important;
-  }
-
-  /* Borders */
-  & .border-zinc-200 {
-    border-color: #27272a !important;
-  }
-  & .border-zinc-200\/40 {
-    border-color: rgba(63, 63, 70, 0.3) !important;
-  }
-  & .border-zinc-200\/50 {
-    border-color: rgba(63, 63, 70, 0.4) !important;
-  }
-  & .border-slate-200 {
-    border-color: #27272a !important;
-  }
-  & .border-slate-200\/60 {
-    border-color: rgba(63, 63, 70, 0.4) !important;
-  }
-  & .border-zinc-100 {
-    border-color: #18181b !important;
-  }
-  & .border-slate-100 {
-    border-color: #18181b !important;
-  }
-
   /* Form Elements for clean look */
   & input, & textarea, & select {
-    background-color: #121214 !important;
-    color: #fafafa !important;
-    border-color: #27272a !important;
+    background-color: #121214;
+    color: #fafafa;
+    border-color: #27272a;
     
     &::placeholder {
-      color: #52525b !important;
+      color: #71717a;
     }
     
     &:focus {
-      border-color: #52525b !important;
+      border-color: #52525b;
       outline: none;
     }
   }
 
   /* Interactive items & dropdowns */
   & option {
-    background-color: #18181b !important;
+    background-color: #18181b;
+    color: #f4f4f5;
+  }
+
+  /* Selected & Accent States High Contrast Fixes */
+  & .bg-blue-50 {
+    background-color: rgba(30, 58, 138, 0.35) !important;
+    color: #f4f4f5 !important;
+  }
+
+  & .bg-blue-100 {
+    background-color: rgba(30, 64, 175, 0.4) !important;
     color: #f4f4f5 !important;
   }
 
   /* Buttons & Utilities */
   & .glass-panel {
-    background: rgba(18, 18, 18, 0.75) !important;
-    border-color: rgba(63, 63, 70, 0.5) !important;
-    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(0, 0, 0, 0.15) !important;
+    background: rgba(18, 18, 20, 0.85);
+    border-color: rgba(63, 63, 70, 0.5);
+    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35), 0 2px 10px rgba(0, 0, 0, 0.2);
   }
 
   & .silver-chrome-btn {
-    background: linear-gradient(135deg, #27272a 0%, #18181b 100%) !important;
-    border-color: rgba(63, 63, 70, 0.8) !important;
-    color: #f4f4f5 !important;
+    background: linear-gradient(135deg, #27272a 0%, #18181b 100%);
+    border-color: rgba(63, 63, 70, 0.8);
+    color: #f4f4f5;
     
     &:hover {
-      background: #3f3f46 !important;
-      border-color: #52525b !important;
+      background: #3f3f46;
+      border-color: #52525b;
     }
   }
 
   & .chrome-btn {
-    background: linear-gradient(135deg, #f4f4f5 0%, #d4d4d8 100%) !important;
-    color: #09090b !important;
+    background: linear-gradient(135deg, #f4f4f5 0%, #d4d4d8 100%);
+    color: #09090b;
   }
 
   /* Custom Scrollbar override for Dark Mode */
   & ::-webkit-scrollbar-track {
-    background: #09090b !important;
+    background: #09090b;
   }
   & ::-webkit-scrollbar-thumb {
-    background: #27272a !important;
+    background: #27272a;
   }
   & ::-webkit-scrollbar-thumb:hover {
-    background: #3f3f46 !important;
+    background: #3f3f46;
   }
 }
 

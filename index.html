@@ -2,16 +2,188 @@
 <html lang="en" class="h-full">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function() {
+        if (typeof window !== 'undefined') {
+          const origConsoleError = console.error;
+          const origConsoleWarn = console.warn;
+          console.error = function(...args) {
+            if (typeof args[0] === 'string' && (args[0].includes('[vite] failed to connect to websocket') || args[0].includes('WebSocket connection to'))) {
+              return;
+            }
+            origConsoleError.apply(console, args);
+          };
+          console.warn = function(...args) {
+            if (typeof args[0] === 'string' && (args[0].includes('[vite] failed to connect to websocket') || args[0].includes('WebSocket connection to'))) {
+              return;
+            }
+            origConsoleWarn.apply(console, args);
+          };
+        }
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <title>BATO SAM. NG — Digital Excellence. Delivered Daily.</title>
-    <meta name="description" content="Premium AI-assisted CAC registries, high-volume digital printing, and professional tech academies." />
+    <title>BATO SAM.NG — Digital Excellence. CAC Registration, Tech Academy & High-Speed Printing</title>
+    
+    <!-- Global Primary Meta Tags -->
+    <meta name="title" content="BATO SAM.NG — Digital Excellence. CAC Registration, Tech Academy & High-Speed Printing" />
+    <meta name="description" content="BATOSAM.NG is Nigeria's premier digital hub offering AI-assisted CAC business registration, 100% tuition-free Jovibe Code Tech Academy, DocuPrint Station typesetting, and legal document binding in Lagos." />
+    <meta name="keywords" content="BATOSAM, BATOSAM.NG, Bato Sam Digital Hub, CAC registration Nigeria, Business Name registration, Limited Liability Company, Jovibe Tech Academy, free tech courses Lagos, DocuPrint Station, printing services Badagry Lagos, AI Concierge, legal document binding, typesetting, Lagos Nigeria" />
+    <meta name="author" content="BATO SAM Digital Hub" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#1D1D1F" />
+    
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://batosam.ng/" />
+    
+    <!-- PWA Manifest & Icons -->
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/jpeg" href="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=128" />
-    
+
+    <!-- Open Graph / Facebook / WhatsApp Meta Tags -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://batosam.ng/" />
+    <meta property="og:title" content="BATO SAM.NG — Digital Excellence. Delivered Daily." />
+    <meta property="og:description" content="Official BATO SAM Digital Hub platform in Lagos, Nigeria. Offering AI-assisted CAC business registration, 100% tuition-free Jovibe Code Tech Academy, DocuPrint Station typesetting, and legal document binding." />
+    <meta property="og:image" content="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=1200" />
+    <meta property="og:site_name" content="BATO SAM.NG" />
+    <meta property="og:locale" content="en_NG" />
+
+    <!-- Twitter Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://batosam.ng/" />
+    <meta name="twitter:title" content="BATO SAM.NG — Digital Excellence. Delivered Daily." />
+    <meta name="twitter:description" content="Nigeria's premier digital hub for AI-assisted CAC registrations, tuition-free tech training, and high-speed digital printing." />
+    <meta name="twitter:image" content="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=1200" />
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;650;800&display=swap" rel="stylesheet">
+
+    <!-- Schema Markup (JSON-LD) for Organization, LocalBusiness & Core Services -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "LocalBusiness",
+          "@id": "https://batosam.ng/#organization",
+          "name": "BATO SAM.NG",
+          "alternateName": ["BATO SAM Digital Hub", "Bato Sam Services"],
+          "url": "https://batosam.ng/",
+          "logo": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=256",
+          "image": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=1200",
+          "description": "BATOSAM.NG is Nigeria's premier digital hub offering AI-assisted Corporate Affairs Commission (CAC) business registration, 100% tuition-free Jovibe Code Tech Academy, DocuPrint Station document typesetting, and hardcover legal binding.",
+          "telephone": "+2349043017213",
+          "email": "info@batosam.ng",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Shop 20, Pabe Plaza, Pure Water Bus-Stop, Badagry Expressway",
+            "addressLocality": "Badagry / Ojo",
+            "addressRegion": "Lagos State",
+            "postalCode": "102101",
+            "addressCountry": "NG"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": "6.4531",
+            "longitude": "3.1250"
+          },
+          "openingHoursSpecification": [
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+              "opens": "08:00",
+              "closes": "18:00"
+            }
+          ],
+          "sameAs": [
+            "https://facebook.com/batosam.ng",
+            "https://instagram.com/batosam.ng",
+            "https://wa.me/2349043017213"
+          ],
+          "priceRange": "₦₦"
+        },
+        {
+          "@type": "ItemList",
+          "@id": "https://batosam.ng/#services-list",
+          "name": "BATO SAM Core Digital Services",
+          "itemListElement": [
+            {
+              "@type": "Service",
+              "position": 1,
+              "name": "CAC Business Entity Registration",
+              "provider": { "@id": "https://batosam.ng/#organization" },
+              "serviceType": "Corporate Affairs Filing & Legal Registration",
+              "description": "AI-assisted filing for CAC Business Names, Limited Liability Companies (LTD), and Non-Governmental Organizations (NGO/Incorporated Trustees).",
+              "offers": {
+                "@type": "Offer",
+                "priceCurrency": "NGN",
+                "price": "25000"
+              }
+            },
+            {
+              "@type": "Service",
+              "position": 2,
+              "name": "Jovibe Code Tech Academy",
+              "provider": { "@id": "https://batosam.ng/#organization" },
+              "serviceType": "Vocational Tech Training & Certification",
+              "description": "100% Tuition-Free tech courses covering Fullstack Web Development, AI Vibe Coding, UI/UX Design, 3D Rendering, and Mobile App Engineering.",
+              "offers": {
+                "@type": "Offer",
+                "priceCurrency": "NGN",
+                "price": "0"
+              }
+            },
+            {
+              "@type": "Service",
+              "position": 3,
+              "name": "DocuPrint Station & Typesetting",
+              "provider": { "@id": "https://batosam.ng/#organization" },
+              "serviceType": "High-Speed Document Printing & Hardcover Binding",
+              "description": "Academic thesis typesetting, APA/MLA formatting, hardcover gold-foil binding, spiral binding, and high-volume color printing.",
+              "offers": {
+                "@type": "Offer",
+                "priceCurrency": "NGN",
+                "price": "80"
+              }
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://batosam.ng/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How much does it cost to register a Business Name with CAC on BATOSAM.NG?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "CAC Business Name registration costs ₦25,000 with a completion timeline of 2 to 3 working days."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Is Jovibe Code Tech Academy tuition free?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes! Tuition is 100% sponsored and free. Students only pay ₦5,500 for official graduation certification and ₦200 per practical lab session for generator power and internet."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Where is BATO SAM.NG office located in Lagos?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "BATO SAM.NG is located at Shop 20, Pabe Plaza, Pure Water Bus-Stop, Badagry Expressway, Lagos State, Nigeria."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
   </head>
   <body class="h-full bg-[#FAF9FB] text-[#121214] antialiased selection:bg-zinc-200 selection:text-black">
     <div id="root" class="h-full"></div>
