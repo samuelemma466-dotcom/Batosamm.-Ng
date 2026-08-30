@@ -21,11 +21,20 @@ import InstallPWAPrompt from "./components/InstallPWAPrompt";
 import DeviceNotificationToast from "./components/DeviceNotificationToast";
 import NotificationPermissionPrompt from "./components/NotificationPermissionPrompt";
 import SEOHead from "./components/SEOHead";
+import CommandPalette from "./components/CommandPalette";
+import NotificationCenter from "./components/NotificationCenter";
+import MobileBottomDock from "./components/MobileBottomDock";
+import DocumentWallet from "./components/DocumentWallet";
+import ErrorBoundary from "./components/ErrorBoundary";
+import InvoiceGeneratorModal from "./components/InvoiceGeneratorModal";
+import DigitalVerificationModal from "./components/DigitalVerificationModal";
+import InteractivePrintProofModal from "./components/InteractivePrintProofModal";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
 import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
+import { cleanupCompletedJobsOlderThan48Hours } from "./utils/localStorage";
 import { Loader2, WifiOff, RefreshCw, Signal, ShieldAlert, Wifi } from "lucide-react";
 
 export default function App() {
@@ -80,6 +89,13 @@ export default function App() {
   }, []);
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  // Global enterprise utility modals
+  const [showGlobalInvoice, setShowGlobalInvoice] = useState(false);
+  const [showGlobalVerification, setShowGlobalVerification] = useState(false);
+  const [showGlobalProof, setShowGlobalProof] = useState(false);
   const [isAdmin, setIsAdmin] = useState(() => {
     try {
       const role = localStorage.getItem("bato_user_role");
@@ -88,7 +104,7 @@ export default function App() {
       return false;
     }
   });
-  const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "dashboard" | "track" | "profile">("home");
+  const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile">("home");
   const [prefilledName, setPrefilledName] = useState("");
   const [showSplash, setShowSplash] = useState(true);
   const [isConfigPending, setIsConfigPending] = useState(false);
@@ -139,6 +155,18 @@ export default function App() {
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
+
+  // Global Keyboard Shortcut for Command Palette: Ctrl+K / Cmd+K
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // 1. Splash Auto-Exit: Guarantee the splash screen closes after 6 seconds maximum
   useEffect(() => {
@@ -220,6 +248,15 @@ export default function App() {
     return () => {
       window.removeEventListener("bato_user_session_changed", handleSessionChange);
     };
+  }, []);
+
+  // 48-Hour Work Done Auto-Purge Daemon: Automatically purge completed/done jobs older than 48 hours to keep storage lightweight
+  useEffect(() => {
+    cleanupCompletedJobsOlderThan48Hours();
+    const purgeInterval = setInterval(() => {
+      cleanupCompletedJobsOlderThan48Hours();
+    }, 15 * 60 * 1000); // Scans every 15 minutes
+    return () => clearInterval(purgeInterval);
   }, []);
 
   // Capture referral / invite parameter on mount
@@ -378,7 +415,7 @@ export default function App() {
     };
   }, []);
 
-  const changeTab = (tab: "home" | "printing" | "cac" | "academy" | "dashboard" | "track" | "profile") => {
+  const changeTab = (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile") => {
     setCurrentTab(tab);
     window.location.hash = `#${tab}`;
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -653,7 +690,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Regular Fully Authenticated Application View - Shown by Default */}
-      <div id="app-root" className="w-full">
+      <div id="app-root" className={`w-full ${!currentUser ? 'pb-8' : 'pb-24 md:pb-8'}`}>
         {/* Top Header on Desktop & Bottom Tab Bar on Mobile */}
         <Navbar 
           currentTab={currentTab}
@@ -666,6 +703,8 @@ export default function App() {
           currentUser={currentUser}
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onOpenLoginModal={() => setShowLoginModal(true)}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
         />
 
         {/* Main Single-File Route Switcher with Motion transitions */}
@@ -680,7 +719,7 @@ export default function App() {
               className="w-full"
             >
               {currentTab === "home" && (
-                <>
+                <ErrorBoundary componentName="Dashboard Module">
                   {currentUser ? (
                     <UserDashboard 
                       currentUser={currentUser} 
@@ -696,46 +735,66 @@ export default function App() {
                       onLogoTripleClick={handleLogoTripleClick}
                     />
                   )}
-                </>
+                </ErrorBoundary>
               )}
 
               {currentTab === "printing" && (
-                <div className="animate-in fade-in duration-300">
-                  <PrintHub />
-                </div>
+                <ErrorBoundary componentName="Print Hub Engine">
+                  <div className="animate-in fade-in duration-300">
+                    <PrintHub />
+                  </div>
+                </ErrorBoundary>
               )}
 
               {currentTab === "cac" && (
-                <div className="animate-in fade-in duration-300">
-                  <CACAssistant 
-                    prefilledName={prefilledName} 
-                    onClearPrefilled={() => setPrefilledName("")} 
-                  />
-                </div>
+                <ErrorBoundary componentName="CAC Legal Assistant">
+                  <div className="animate-in fade-in duration-300">
+                    <CACAssistant 
+                      prefilledName={prefilledName} 
+                      onClearPrefilled={() => setPrefilledName("")} 
+                    />
+                  </div>
+                </ErrorBoundary>
               )}
 
               {currentTab === "academy" && (
-                <div className="animate-in fade-in duration-300">
-                  <StudentPortal />
-                </div>
+                <ErrorBoundary componentName="Jovibe Academy">
+                  <div className="animate-in fade-in duration-300">
+                    <StudentPortal />
+                  </div>
+                </ErrorBoundary>
+              )}
+
+              {currentTab === "wallet" && (
+                <ErrorBoundary componentName="Document & Receipt Wallet">
+                  <div className="animate-in fade-in duration-300">
+                    <DocumentWallet onNavigateToTab={(t) => changeTab(t as any)} />
+                  </div>
+                </ErrorBoundary>
               )}
 
               {currentTab === "track" && (
-                <div className="animate-in fade-in duration-300">
-                  <TrackJob />
-                </div>
+                <ErrorBoundary componentName="Order Tracker">
+                  <div className="animate-in fade-in duration-300">
+                    <TrackJob />
+                  </div>
+                </ErrorBoundary>
               )}
 
               {currentTab === "profile" && (
-                <div className="animate-in fade-in duration-300">
-                  <UserPortal />
-                </div>
+                <ErrorBoundary componentName="User Profile Hub">
+                  <div className="animate-in fade-in duration-300">
+                    <UserPortal />
+                  </div>
+                </ErrorBoundary>
               )}
 
               {currentTab === "dashboard" && (
-                <div className="animate-in fade-in duration-300">
-                  <AdminDashboard onLogout={handleAdminLogout} isAdminAuthenticated={isAdmin} />
-                </div>
+                <ErrorBoundary componentName="Admin Vault System">
+                  <div className="animate-in fade-in duration-300">
+                    <AdminDashboard onLogout={handleAdminLogout} isAdminAuthenticated={isAdmin} />
+                  </div>
+                </ErrorBoundary>
               )}
             </motion.div>
           </AnimatePresence>
@@ -750,6 +809,63 @@ export default function App() {
 
         {/* 24/7 AI concierge bottom-right float */}
         <FloatingAssistant />
+
+        {/* Native App Floating Mobile Bottom Dock */}
+        {currentUser && (
+          <MobileBottomDock
+            currentTab={currentTab}
+            onChangeTab={changeTab}
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onOpenNotifications={() => setIsNotificationsOpen(true)}
+          />
+        )}
+
+        {/* Spotlight Command Search Palette (Ctrl+K) */}
+        <CommandPalette 
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          onChangeTab={changeTab}
+          currentUser={currentUser}
+          onToggleTheme={handleToggleTheme}
+          theme={theme}
+          onOpenInvoice={() => setShowGlobalInvoice(true)}
+          onOpenVerification={() => setShowGlobalVerification(true)}
+          onOpenProof={() => setShowGlobalProof(true)}
+        />
+
+        {/* Live Notification Activity Slide-Over Center */}
+        <NotificationCenter
+          isOpen={isNotificationsOpen}
+          onClose={() => setIsNotificationsOpen(false)}
+          onNavigateToTab={(tab) => changeTab(tab)}
+        />
+
+        {/* Global Pro-forma & Tax Invoice Generator Modal */}
+        <InvoiceGeneratorModal
+          isOpen={showGlobalInvoice}
+          initialClientName={currentUser?.fullName || "Client"}
+          initialPhone={currentUser?.phone || ""}
+          initialEmail={currentUser?.email || ""}
+          onClose={() => setShowGlobalInvoice(false)}
+        />
+
+        {/* Global Digital Certificate Authenticator Modal */}
+        <DigitalVerificationModal
+          isOpen={showGlobalVerification}
+          onClose={() => setShowGlobalVerification(false)}
+        />
+
+        {/* Global 3D Print Proof Simulator Modal */}
+        <InteractivePrintProofModal
+          isOpen={showGlobalProof}
+          initialFileName="BATO_Commercial_Proof.pdf"
+          initialPages={12}
+          initialColorMode="Color"
+          initialFinishing="Spiral Binding"
+          onClose={() => setShowGlobalProof(false)}
+        />
       </div>
 
       {/* Fail-Safe Centered Login Modal / Overlay */}

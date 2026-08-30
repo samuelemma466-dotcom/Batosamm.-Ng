@@ -34,8 +34,15 @@ import { getPricingConfig } from "../utils/pricingConfig";
 import { enhanceDocumentImage } from "../utils/imageEnhancer";
 import PrintPriceCalculator from "./PrintPriceCalculator";
 import ProductionDiscussionRoom from "./ProductionDiscussionRoom";
+import InteractivePrintProofModal from "./InteractivePrintProofModal";
 
 export default function PrintHub() {
+  // Hub Mode: "print" (Standard Printing Configurator) vs "conversion" (Standalone File Conversion Service)
+  const [hubMode, setHubMode] = useState<"print" | "conversion">("print");
+  const [showConversionReceiptModal, setShowConversionReceiptModal] = useState(false);
+  const [conversionReceiptData, setConversionReceiptData] = useState<any>(null);
+  const [showInteractiveProofModal, setShowInteractiveProofModal] = useState(false);
+
   // Configurator Steps
   const [currentStep, setCurrentStep] = useState(1);
 
@@ -239,10 +246,12 @@ export default function PrintHub() {
   // Live Track Timeline Status State
   const [activeTracker, setActiveTracker] = useState<{
     id: string;
-    fileName: string;
-    status: "Received" | "Processing" | "Ready";
+    fileName?: string;
+    status: "Awaiting Approval" | "Received" | "Processing" | "Ready";
     progress: number;
-    type: string;
+    type?: string;
+    estimatedCompletion?: string;
+    stage?: string;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -854,35 +863,35 @@ export default function PrintHub() {
           </div>
         </div>
 
-        {/* Maintenance Toggle Panel (Aesthetic Controls) */}
-        <div className="max-w-4xl mx-auto mb-8 bg-white border border-slate-200 rounded-[24px] p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className={`flex h-9 w-9 items-center justify-center rounded-[16px] ${maintenanceMode ? "bg-amber-100 text-amber-600" : "bg-blue-50 text-blue-600"}`}>
-              <Wrench className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-800 uppercase tracking-wide">Fulfillment Status Console</p>
-              <p className="text-[10px] text-slate-400 font-medium">Toggle scheduled maintenance simulation</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Simulate Maintenance Mode</span>
-            <button
-              onClick={() => {
-                setMaintenanceMode(!maintenanceMode);
-                setValidationError("");
-              }}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                maintenanceMode ? "bg-amber-500" : "bg-slate-200"
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                  maintenanceMode ? "translate-x-5" : "translate-x-0"
-                }`}
-              />
-            </button>
-          </div>
+        {/* Primary Hub Service Switcher (Print Hub vs Standalone File Conversion Service) */}
+        <div className="max-w-xl mx-auto mb-10 flex items-center justify-center p-1.5 bg-slate-200/80 dark:bg-zinc-800/80 rounded-full border border-slate-300/60 dark:border-zinc-700/60 shadow-inner">
+          <button
+            type="button"
+            onClick={() => setHubMode("print")}
+            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full py-3 px-5 text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+              hubMode === "print"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.02]"
+                : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            <Printer className="h-4 w-4" />
+            <span>Printing Station</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHubMode("conversion")}
+            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full py-3 px-5 text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+              hubMode === "conversion"
+                ? "bg-blue-600 text-white shadow-md scale-[1.02]"
+                : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span>File Conversion Tool</span>
+            <span className="rounded-full bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-0.5 text-[9px] font-black">
+              ₦1,000
+            </span>
+          </button>
         </div>
 
         {/* Maintenance Status Warning */}
@@ -898,6 +907,227 @@ export default function PrintHub() {
           </div>
         )}
 
+        {/* STANDALONE DOCUMENT & FILE CONVERSION SERVICE VIEW */}
+        {hubMode === "conversion" ? (
+          <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-[32px] p-6 sm:p-10 shadow-lg space-y-8 animate-in fade-in zoom-in-95 duration-300">
+            {/* Conversion Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-6">
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-blue-600">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  STANDALONE DOCUMENT CONVERSION SERVICE
+                </div>
+                <h3 className="mt-2 text-2xl font-black text-slate-900 uppercase tracking-tight">
+                  Document & File Transformation Service
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 font-medium leading-relaxed">
+                  Convert documents, scans, and images between PDF, Word, JPG, and OCR text. Nominal processing charge of <strong>₦1,000 ($1.50)</strong> per converted file.
+                </p>
+              </div>
+
+              <div className="bg-slate-900 text-white p-4 rounded-[20px] border border-slate-800 text-center min-w-[170px] shrink-0">
+                <p className="text-[9px] font-extrabold uppercase tracking-widest text-slate-400">Conversion Rate</p>
+                <p className="text-2xl font-black text-blue-400">₦1,000 <span className="text-xs text-slate-400">/ file</span></p>
+                <span className="text-[8px] font-bold text-emerald-400 uppercase">Instant Download or Print</span>
+              </div>
+            </div>
+
+            {/* File Upload Zone */}
+            <div className="space-y-3">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                1. Select Document or Image File
+              </label>
+              <div
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/20 rounded-[24px] p-8 text-center cursor-pointer transition-all group"
+              >
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileSelect}
+                  className="hidden"
+                  accept=".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg"
+                />
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white border border-blue-100 text-blue-600 shadow-sm group-hover:scale-110 transition-all">
+                  <Upload className="h-6 w-6" />
+                </div>
+                <h4 className="mt-3 text-xs font-black text-slate-800 uppercase tracking-wider">
+                  {fileName ? fileName : "Click or Drag & Drop Document Here"}
+                </h4>
+                <p className="mt-1 text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  {fileSize ? `${(fileSize / (1024 * 1024)).toFixed(2)} MB Uploaded` : "Supports PDF, Word, Excel, JPG, PNG & Scans (Max 50MB)"}
+                </p>
+              </div>
+            </div>
+
+            {/* Select Target Pipeline */}
+            <div className="space-y-3">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                2. Select Target Conversion Pipeline
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  { id: "PDF to Word", label: "📄 PDF → Editable DOCX", desc: "Extract Word document layout" },
+                  { id: "Image to Text (OCR)", label: "🔍 Scan / Photo → OCR Text", desc: "Extract clean editable text" },
+                  { id: "Doc to Image", label: "🖼️ Document → High-Res JPG", desc: "Render 300DPI printable image" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedConversionType(opt.id as any)}
+                    className={`p-4 rounded-[20px] border text-left transition-all cursor-pointer ${
+                      selectedConversionType === opt.id
+                        ? "bg-slate-900 text-white border-slate-900 shadow-md scale-[1.02]"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <p className="text-xs font-black uppercase tracking-wide">{opt.label}</p>
+                    <p className={`text-[9px] mt-1 ${selectedConversionType === opt.id ? "text-slate-300" : "text-slate-400"}`}>
+                      {opt.desc}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Trigger */}
+            <div>
+              <button
+                type="button"
+                onClick={triggerConversionJob}
+                disabled={!!conversionActiveJob}
+                className="w-full flex items-center justify-center gap-2 rounded-[20px] bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 text-white font-black text-xs uppercase tracking-widest py-4 shadow-lg transition-all cursor-pointer"
+              >
+                {conversionActiveJob ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin text-white" />
+                    <span>Processing Document Conversion Pipeline...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sliders className="h-5 w-5" />
+                    <span>Process Document Conversion (₦1,000 Fee)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Active Queued Jobs */}
+            {conversionQueue.length > 0 && (
+              <div className="space-y-4 pt-4 border-t border-slate-100">
+                <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Conversion Processing History & Output</h4>
+                <div className="space-y-3">
+                  {conversionQueue.map((job) => (
+                    <div key={job.id} className="rounded-[20px] border border-slate-200 bg-slate-50 p-4 space-y-3">
+                      <div className="flex justify-between items-center text-xs font-black uppercase tracking-wide">
+                        <span className="text-slate-900 truncate max-w-[200px]">{job.fileName}</span>
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold ${
+                          job.status === "Done" ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                          job.status === "Failed" ? "bg-red-100 text-red-800 border border-red-300" :
+                          "bg-blue-100 text-blue-800 border border-blue-300 animate-pulse"
+                        }`}>
+                          {job.status}
+                        </span>
+                      </div>
+
+                      <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                        <div 
+                          className={`h-full transition-all duration-500 ${job.status === "Failed" ? "bg-red-500" : "bg-blue-600"}`}
+                          style={{ width: `${job.progress}%` }}
+                        />
+                      </div>
+
+                      {job.status === "Done" && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                          <span className="text-[10px] font-extrabold text-slate-500 uppercase">
+                            TYPE: {job.type} • FEE: ₦1,000
+                          </span>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* Pay & Download */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const receiptObj = {
+                                  id: `CNV-${Math.floor(100000 + Math.random() * 900000)}`,
+                                  title: "Document Conversion Receipt",
+                                  amount: 1000,
+                                  customerName: customerName || "Valued Client",
+                                  customerEmail: customerEmail || "client@example.com",
+                                  serviceDetails: `Conversion: ${job.fileName} (${job.type})`,
+                                  paymentMethod: "Instant Conversion Settlement",
+                                  timestamp: new Date(),
+                                  status: "Completed & Verified",
+                                  paymentRef: `CNV-REF-${Date.now().toString().slice(-6)}`,
+                                  downloadUrl: job.downloadUrl
+                                };
+                                setConversionReceiptData(receiptObj);
+                                setShowConversionReceiptModal(true);
+
+                                if (job.downloadUrl) {
+                                  const a = document.createElement("a");
+                                  a.href = job.downloadUrl;
+                                  a.download = `converted_${job.fileName}`;
+                                  a.click();
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-sm"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>Download Converted File</span>
+                            </button>
+
+                            {/* Send to Print */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFileName(`converted_${job.fileName}`);
+                                setHubMode("print");
+                                setCurrentStep(2);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-sm"
+                            >
+                              <Printer className="h-3.5 w-3.5 text-blue-400" />
+                              <span>Send Directly to Print</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Output Result Text View */}
+            {conversionTextOutput && (
+              <div className="rounded-[20px] border border-slate-800 bg-slate-950 p-5 space-y-3 text-white">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest font-mono">
+                    Extracted Result Output
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(conversionTextOutput);
+                      alert("Content copied to clipboard!");
+                    }}
+                    className="text-[9px] font-extrabold text-slate-400 hover:text-white uppercase cursor-pointer"
+                  >
+                    Copy Output
+                  </button>
+                </div>
+                <pre className="text-[10px] font-mono leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto text-slate-300">
+                  {conversionTextOutput}
+                </pre>
+              </div>
+            )}
+          </div>
+        ) : (
+        /* STANDARD PRINTING STATION VIEW */
+        <>
         {printCompleted && printReceipt ? (
           /* DIGITAL RECEIPT & THANK YOU STATE */
           <div className="max-w-md mx-auto space-y-6 animate-in fade-in zoom-in duration-300 mt-8">
@@ -998,11 +1228,10 @@ export default function PrintHub() {
                     <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
                       Job Category Suite
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {[
                         { id: "Print", label: "📄 Standard Print" },
                         { id: "Banners & Large Format", label: "🚩 Banners & Vinyl" },
-                        { id: "Wedding Invitations", label: "💌 Wedding Invitations" },
                         { id: "Event Programs", label: "📖 Event Programs" },
                         { id: "Business Cards", label: "🎴 Business Cards" },
                         { id: "Plastic ID Cards", label: "🪪 Plastic ID Cards" },
@@ -1015,10 +1244,7 @@ export default function PrintHub() {
                           onClick={() => {
                             setJobType(cat.id as any);
                             setValidationError("");
-                            if (cat.id === "Wedding Invitations") {
-                              setPaperWeight("300gsm");
-                              setFinishing("Soft-Touch Lamination");
-                            } else if (cat.id === "Business Cards") {
+                            if (cat.id === "Business Cards") {
                               setPaperWeight("300gsm");
                               setFinishing("UV Spot Coating");
                             } else if (cat.id === "Banners & Large Format") {
@@ -1234,120 +1460,6 @@ export default function PrintHub() {
                       )}
                     </div>
                   )}
-
-                  {/* VERSATILE FILE CONVERSION SUITE */}
-                  <div className="rounded-[32px] border border-slate-200 bg-slate-50/40 p-5 space-y-4">
-                    <span className="flex items-center gap-1.5 text-xs font-black text-slate-800 uppercase tracking-widest">
-                      <RefreshCw className="h-4.5 w-4.5 text-slate-600" />
-                      Vanguard File Conversion Suite
-                    </span>
-
-                    <p className="text-[10px] text-slate-400 font-medium leading-relaxed">
-                      Select a structured conversion pipeline below to transform documents between formats asynchronously using Gemini AI structure parsing.
-                    </p>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      {(["PDF to Word", "Image to Text (OCR)", "Doc to Image"] as const).map((type) => (
-                        <button
-                          key={type}
-                          type="button"
-                          onClick={() => setSelectedConversionType(type)}
-                          className={`rounded-[16px] py-2 text-[10px] font-extrabold border transition-all text-center cursor-pointer ${
-                            selectedConversionType === type
-                              ? "bg-slate-800 text-white border-slate-800 shadow-sm"
-                              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          {type}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={triggerConversionJob}
-                      disabled={!!conversionActiveJob}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-[16px] bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 text-white font-extrabold text-[10px] uppercase tracking-wider py-3.5 shadow-sm transition-all cursor-pointer"
-                    >
-                      {conversionActiveJob ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>Assembling Pipeline Spool...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sliders className="h-4 w-4" />
-                          <span>Start Multi-Format Conversion</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Active queues listing */}
-                    {conversionQueue.length > 0 && (
-                      <div className="space-y-3 pt-2 border-t border-slate-100">
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Conversion Queued Jobs</p>
-                        <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                          {conversionQueue.map((job) => (
-                            <div key={job.id} className="rounded-[16px] border border-slate-100 bg-white p-3 space-y-2">
-                              <div className="flex justify-between items-center text-[9px] font-extrabold uppercase tracking-wide">
-                                <span className="text-slate-800 truncate max-w-[150px]">{job.fileName}</span>
-                                <span className={`px-1.5 py-0.5 rounded text-[8px] ${
-                                  job.status === "Done" ? "bg-green-50 text-green-600 border border-green-200" :
-                                  job.status === "Failed" ? "bg-red-50 text-red-600 border border-red-200" :
-                                  "bg-blue-50 text-blue-600 border border-blue-200 animate-pulse"
-                                }`}>
-                                  {job.status}
-                                </span>
-                              </div>
-
-                              {/* Progress bar */}
-                              <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                <div 
-                                  className={`h-full transition-all duration-500 ${job.status === "Failed" ? "bg-red-500" : "bg-blue-600"}`}
-                                  style={{ width: `${job.progress}%` }}
-                                />
-                              </div>
-
-                              <div className="flex justify-between items-center text-[8px] text-slate-400 font-bold">
-                                <span>TYPE: {job.type}</span>
-                                {job.status === "Done" && job.downloadUrl && (
-                                  <a 
-                                    href={job.downloadUrl}
-                                    download={job.type === "PDF to Word" ? "word_export.txt" : job.type === "Image to Text (OCR)" ? "ocr_extraction.txt" : "rendered_document.jpg"}
-                                    className="flex items-center gap-1 text-blue-600 hover:text-blue-700 uppercase"
-                                  >
-                                    <Download className="h-3 w-3" /> Download Result
-                                  </a>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Result viewing pane */}
-                    {conversionTextOutput && (
-                      <div className="rounded-[16px] border border-slate-200 bg-slate-900 p-4 space-y-2 text-white animate-in slide-in-from-top-2 duration-300">
-                        <div className="flex justify-between items-center border-b border-white/10 pb-2">
-                          <span className="text-[8px] font-black text-blue-400 uppercase tracking-widest font-mono">Conversion Output Results</span>
-                          <button 
-                            type="button" 
-                            onClick={() => {
-                              navigator.clipboard.writeText(conversionTextOutput);
-                              alert("Content copied to clipboard!");
-                            }}
-                            className="text-[8px] font-bold text-slate-400 hover:text-white uppercase"
-                          >
-                            Copy Output
-                          </button>
-                        </div>
-                        <pre className="text-[9px] font-mono leading-relaxed whitespace-pre-wrap max-h-36 overflow-y-auto text-slate-300">
-                          {conversionTextOutput}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
                 </div>
               )}
 
@@ -1890,6 +2002,27 @@ export default function PrintHub() {
                       className="w-full rounded-[16px] border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-950 outline-none focus:border-blue-500"
                     />
                   </div>
+
+                  {/* 3D Realistic Texture Simulator Banner */}
+                  <div className="p-4 rounded-[20px] bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 border border-blue-800 shadow-md">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-cyan-400 border border-cyan-400/30 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5 animate-pulse" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-white">3D Dynamic Material & Texture Simulator</h4>
+                        <p className="text-[10px] text-zinc-300 font-medium">Inspect realistic Spot UV shine, metallic Gold Foil reflection, and spiral coil bindery before printing.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowInteractiveProofModal(true)}
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-lg shrink-0 flex items-center justify-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Launch 3D Simulator</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -2373,6 +2506,8 @@ export default function PrintHub() {
         </div>
           </>
         )}
+        </>
+        )}
 
       </div>
 
@@ -2393,6 +2528,45 @@ export default function PrintHub() {
           });
         }}
       />
+
+      {/* Standalone File Conversion Payment Receipt Modal */}
+      {showConversionReceiptModal && conversionReceiptData && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md">
+            <PaymentReceipt
+              receipt={{
+                id: conversionReceiptData.id,
+                title: "Document Conversion Receipt",
+                amount: conversionReceiptData.amount,
+                customerName: conversionReceiptData.customerName,
+                customerEmail: conversionReceiptData.customerEmail,
+                serviceDetails: conversionReceiptData.serviceDetails,
+                paymentMethod: conversionReceiptData.paymentMethod,
+                timestamp: conversionReceiptData.timestamp,
+                status: conversionReceiptData.status,
+                paymentRef: conversionReceiptData.paymentRef,
+                styleVariant: "palmpay"
+              }}
+              onClose={() => {
+                setShowConversionReceiptModal(false);
+                setConversionReceiptData(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 3D Interactive Texture & Proof Simulator Modal */}
+      {showInteractiveProofModal && (
+        <InteractivePrintProofModal
+          isOpen={true}
+          initialFileName={fileName || "Commercial_Print_Proof.pdf"}
+          initialPages={pageCount}
+          initialColorMode={colorMode}
+          initialFinishing={finishing}
+          onClose={() => setShowInteractiveProofModal(false)}
+        />
+      )}
 
     </section>
   );

@@ -33,7 +33,18 @@ import {
   FileCheck,
   FileSignature
 } from "lucide-react";
-import { getStoredJobs, JobItem, clearAllJobs, updateJobStatus, assignJobToStaff } from "../utils/localStorage";
+import { 
+  getStoredJobs, 
+  JobItem, 
+  EnrollmentJob, 
+  clearAllJobs, 
+  updateJobStatus, 
+  assignJobToStaff,
+  cleanupCompletedJobsOlderThan48Hours,
+  getAutoPurgeStats,
+  fullSystemDataWipe,
+  AUTO_PURGE_WINDOW_HOURS
+} from "../utils/localStorage";
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getPricingConfig, savePricingConfig } from "../utils/pricingConfig";
@@ -60,6 +71,12 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [selectedProofUrl, setSelectedProofUrl] = useState<string | null>(null);
   const [expandedFolder, setExpandedFolder] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState({ visitors: 0, shares: 0 });
+  const [purgeStats, setPurgeStats] = useState(() => getAutoPurgeStats());
+  const [isPurging, setIsPurging] = useState(false);
+
+  const refreshPurgeStats = () => {
+    setPurgeStats(getAutoPurgeStats());
+  };
 
   // Job Inspection & Files Detail Modal State
   const [selectedJobDetails, setSelectedJobDetails] = useState<JobItem | null>(null);
@@ -172,10 +189,29 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     { id: "SIM-STAFF-2", fullName: "Aminu Yusuf (CAC Desk)" }
   ];
 
-  const loadJobs = () => {
+  const loadJobs = async () => {
+    // Immediate local state render
     setJobs(getStoredJobs());
     setAnalytics(getAdminAnalytics());
     setRegisteredUsers(getStoredUsers());
+
+    // Live remote sync from Supabase & Firebase user profiles
+    try {
+      const { fetchOrdersFromSupabase, fetchUsersFromSupabase } = await import("../utils/supabase");
+      const [remoteJobs, remoteUsers] = await Promise.all([
+        fetchOrdersFromSupabase(),
+        fetchUsersFromSupabase()
+      ]);
+
+      if (remoteJobs && Array.isArray(remoteJobs) && remoteJobs.length > 0) {
+        setJobs(remoteJobs);
+      }
+      if (remoteUsers && Array.isArray(remoteUsers) && remoteUsers.length > 0) {
+        setRegisteredUsers(remoteUsers);
+      }
+    } catch (err) {
+      console.warn("Live Supabase sync in AdminDashboard:", err);
+    }
   };
 
   useEffect(() => {
@@ -224,9 +260,11 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
 
     window.addEventListener("vanguard_jobs_updated", handleUpdate);
     window.addEventListener("bato_analytics_updated", handleUpdate);
+    window.addEventListener("bato_user_session_changed", handleUpdate);
     return () => {
       window.removeEventListener("vanguard_jobs_updated", handleUpdate);
       window.removeEventListener("bato_analytics_updated", handleUpdate);
+      window.removeEventListener("bato_user_session_changed", handleUpdate);
     };
   }, []);
 
@@ -262,20 +300,35 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     setIsAuthenticated(true);
   };
 
-  const handleClear = () => {
-    if (confirm("Are you sure you want to purge all pending records, user accounts, and local tracking caches? This is irreversible and resets BATO SAM to a brand new state.")) {
-      clearAllJobs();
-      
-      // Clear all local database accounts and visitor caches to start brand new
-      localStorage.removeItem("bato_sam_registered_users");
-      localStorage.removeItem("bato_sam_current_user");
-      localStorage.removeItem("bato_sam_visitors");
-      localStorage.removeItem("bato_sam_shares");
-      window.dispatchEvent(new Event("bato_user_session_changed"));
-      
+  const handleManual48hPurge = () => {
+    setIsPurging(true);
+    try {
+      const result = cleanupCompletedJobsOlderThan48Hours();
       loadJobs();
-      alert("All local mock data, visitor telemetry, and user profiles have been cleared successfully. Ready for brand new database synchronization!");
+      refreshPurgeStats();
+      if (result.purgedCount > 0) {
+        alert(`🧹 48-Hour Auto-Purge Executed:\n\nSuccessfully removed ${result.purgedCount} finished job(s) completed over 48 hours ago.\nRetained ${result.remainingCount} active/recent jobs in storage.`);
+      } else {
+        alert(`⚡ Storage Check:\n\nAll completed jobs are within the 48-hour retention window. No expired jobs found.`);
+      }
+    } catch (err) {
+      console.error("Manual purge error:", err);
+    } finally {
+      setIsPurging(false);
     }
+  };
+
+  const handleFullSystemWipe = () => {
+    if (confirm("⚠️ FULL SYSTEM DATA WIPE & REALTIME DATA RESET:\n\nThis will permanently purge all mock data, test customer accounts, past print dockets, CAC filings, and visitor logs. The system will be restored to 100% clean realtime state ready for live production customers.\n\nProceed with full data wipe?")) {
+      const result = fullSystemDataWipe(true);
+      loadJobs();
+      refreshPurgeStats();
+      alert(`✅ FULL DATA WIPE COMPLETE:\n\nCleared items:\n• ${result.clearedItems.join("\n• ")}\n\nThe platform is now operating in 100% clean realtime mode!`);
+    }
+  };
+
+  const handleClear = () => {
+    handleFullSystemWipe();
   };
 
   const handleLogoutLocal = () => {
@@ -546,19 +599,31 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {role === "ADMIN" && (
-                  <button
-                    onClick={handleClear}
-                    className="flex items-center gap-1.5 rounded-[16px] border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2.5 text-xs font-bold text-red-400 transition-all cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Purge Queue
-                  </button>
+                  <>
+                    <button
+                      onClick={handleManual48hPurge}
+                      disabled={isPurging}
+                      title="Auto-purges completed & fulfilled work older than 48 hours to save local storage"
+                      className="flex items-center gap-1.5 rounded-[16px] border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3.5 py-2.5 text-xs font-bold text-amber-600 dark:text-amber-400 transition-all cursor-pointer"
+                    >
+                      <Clock className="h-4 w-4" />
+                      <span>{isPurging ? "Purging..." : "48h Work Purge"}</span>
+                    </button>
+                    <button
+                      onClick={handleFullSystemWipe}
+                      title="Perform full data wipe and reset mock data for realtime production mode"
+                      className="flex items-center gap-1.5 rounded-[16px] border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-3.5 py-2.5 text-xs font-bold text-red-500 dark:text-red-400 transition-all cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span>Data Wipe & Reset</span>
+                    </button>
+                  </>
                 )}
                 <button
                   onClick={handleLogoutLocal}
-                  className="flex items-center gap-1.5 rounded-[16px] bg-zinc-900 hover:bg-black px-4 py-2.5 text-xs font-bold text-[#1D1D1F] transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-[16px] bg-zinc-900 hover:bg-black px-4 py-2.5 text-xs font-bold text-white transition-all cursor-pointer"
                 >
                   Lock Terminal
                 </button>
@@ -601,11 +666,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
               })}
             </div>
 
-            {/* For safety, prevent staff from viewing restricted tabs */}
-            {role === "STAFF" && adminTab !== "pipelines" && (
-              <div className="hidden">{setAdminTab("pipelines")}</div>
-            )}
-
             {/* TAB CONTENT: PIPELINES */}
             {adminTab === "pipelines" && (
               <div className="space-y-6 animate-in fade-in duration-300">
@@ -632,10 +692,18 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                               {job.id} • HIGH REVENUE VALUE
                             </p>
                             <p className="text-xs font-black text-[#1D1D1F] mt-0.5 truncate">
-                              {job.type === "CAC_REGISTRATION" ? `CAC incorporation: ${job.businessName}` : `Tech Academy Enrollment: ${job.fullName}`}
+                              {job.type === "CAC_REGISTRATION" 
+                                ? `CAC incorporation: ${job.businessName}` 
+                                : job.type === "ACADEMY_ENROLLMENT" 
+                                ? `Tech Academy Enrollment: ${job.fullName}` 
+                                : `Print Order: ${job.fileName}`}
                             </p>
                             <p className="text-[10px] text-amber-300 font-semibold mt-0.5">
-                              {job.type === "CAC_REGISTRATION" ? `Private Limited Filing` : `Course: ${job.course}`}
+                              {job.type === "CAC_REGISTRATION" 
+                                ? `Private Limited Filing` 
+                                : job.type === "ACADEMY_ENROLLMENT" 
+                                ? `Course: ${job.course}` 
+                                : `Pages: ${job.pages}`}
                             </p>
                           </div>
                         </div>
@@ -738,7 +806,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5 text-xs font-semibold text-zinc-700">
-                          {filteredJobs.map((job) => (
+                          {filteredJobs.map((rawJob) => {
+                            const job = rawJob as EnrollmentJob;
+                            return (
                             <tr key={job.id} className="hover:bg-zinc-100 transition-colors">
                               
                               {/* Reference ID */}
@@ -887,7 +957,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                               </td>
 
                             </tr>
-                          ))}
+                          );
+                        })}
                         </tbody>
                       </table>
                     </div>
@@ -1714,6 +1785,82 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                     </div>
                   )}
 
+                  <div className="relative flex py-2 items-center">
+                    <div className="flex-grow border-t border-zinc-200/50"></div>
+                    <span className="flex-shrink mx-4 text-[9px] font-mono font-bold text-slate-600 uppercase tracking-widest">STORAGE RETENTION & SYSTEM HYGIENE</span>
+                    <div className="flex-grow border-t border-zinc-200/50"></div>
+                  </div>
+
+                  {/* 48-Hour Auto-Purge & Storage Controller */}
+                  <div className="rounded-[28px] bg-gradient-to-br from-amber-500/5 via-orange-500/5 to-zinc-500/5 border border-amber-500/20 p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-5 w-5 text-amber-500" />
+                        <div>
+                          <h5 className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-wider">
+                            Automatic 48-Hour Work Done Remover
+                          </h5>
+                          <p className="text-[10px] text-zinc-500 font-semibold">
+                            Completed & fulfilled jobs automatically expire and get purged after 48 hours to prevent local storage bloat.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Auto-Purge Active (48h)
+                      </div>
+                    </div>
+
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                      <div className="rounded-[16px] bg-white dark:bg-zinc-800/80 p-3 border border-zinc-200/60 dark:border-zinc-700/60">
+                        <span className="text-[9px] font-mono text-zinc-400 uppercase block">Active In Queue</span>
+                        <span className="text-base font-black text-blue-600 dark:text-blue-400 font-mono">
+                          {purgeStats.activeJobs}
+                        </span>
+                      </div>
+                      <div className="rounded-[16px] bg-white dark:bg-zinc-800/80 p-3 border border-zinc-200/60 dark:border-zinc-700/60">
+                        <span className="text-[9px] font-mono text-zinc-400 uppercase block">Done (&lt; 48h Retained)</span>
+                        <span className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                          {purgeStats.recentDoneJobs}
+                        </span>
+                      </div>
+                      <div className="rounded-[16px] bg-white dark:bg-zinc-800/80 p-3 border border-zinc-200/60 dark:border-zinc-700/60">
+                        <span className="text-[9px] font-mono text-zinc-400 uppercase block">Retention Window</span>
+                        <span className="text-base font-black text-amber-600 dark:text-amber-400 font-mono">
+                          48 Hours
+                        </span>
+                      </div>
+                      <div className="rounded-[16px] bg-white dark:bg-zinc-800/80 p-3 border border-zinc-200/60 dark:border-zinc-700/60">
+                        <span className="text-[9px] font-mono text-zinc-400 uppercase block">Last Purged Count</span>
+                        <span className="text-base font-black text-zinc-700 dark:text-zinc-300 font-mono">
+                          {purgeStats.lastPurgedCount}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={handleManual48hPurge}
+                        disabled={isPurging}
+                        className="w-full sm:w-auto flex-1 rounded-[18px] bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 px-4 text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+                      >
+                        <Clock className="h-4 w-4" />
+                        <span>{isPurging ? "Scanning & Purging..." : "Run 48-Hour Purge Check Now"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleFullSystemWipe}
+                        className="w-full sm:w-auto flex-1 rounded-[18px] bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-600 dark:text-red-400 font-bold py-2.5 px-4 text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>Full System Data Wipe & Real-Time Reset</span>
+                      </button>
+                    </div>
+                  </div>
+
                   <button
                     type="submit"
                     className="w-full rounded-[24px] chrome-btn hover:scale-[1.01] py-3.5 text-xs font-bold text-[#1D1D1F] transition-all text-center cursor-pointer uppercase tracking-wider"
@@ -2019,7 +2166,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
                         <p className="text-[10px] text-zinc-400 font-bold uppercase">Customer Name</p>
-                        <p className="font-extrabold text-zinc-900">{selectedJobDetails.fullName || ((selectedJobDetails as any).surname ? `${(selectedJobDetails as any).surname} ${(selectedJobDetails as any).firstName || ""}` : "Customer")}</p>
+                        <p className="font-extrabold text-zinc-900">
+                          {'fullName' in selectedJobDetails ? (selectedJobDetails as any).fullName : ('businessName' in selectedJobDetails ? (selectedJobDetails as any).businessName : ((selectedJobDetails as any).fileName || "Valued Client"))}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] text-zinc-400 font-bold uppercase">Phone Number</p>
@@ -2030,7 +2179,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                       </div>
                       <div>
                         <p className="text-[10px] text-zinc-400 font-bold uppercase">Email Address</p>
-                        <p className="font-bold text-zinc-700 font-mono truncate">{selectedJobDetails.email || "No email provided"}</p>
+                        <p className="font-bold text-zinc-700 font-mono truncate">
+                          {'email' in selectedJobDetails ? (selectedJobDetails as any).email : "No email provided"}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] text-zinc-400 font-bold uppercase">Assigned Staff</p>
@@ -2220,19 +2371,19 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                     {/* Check for files in job */}
                     <div className="space-y-3">
                       {/* Document file 1 */}
-                      {selectedJobDetails.fileName && (
+                      {'fileName' in selectedJobDetails && (selectedJobDetails as any).fileName && (
                         <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 overflow-hidden">
                             <FileText className="h-5 w-5 text-emerald-600 shrink-0" />
                             <div className="truncate">
-                              <p className="text-xs font-extrabold text-zinc-900 truncate">{selectedJobDetails.fileName}</p>
+                              <p className="text-xs font-extrabold text-zinc-900 truncate">{(selectedJobDetails as any).fileName}</p>
                               <p className="text-[10px] text-zinc-400">Primary Customer File</p>
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => {
-                              alert(`Accessing file: ${selectedJobDetails.fileName}. Browser download channel initiated.`);
+                              alert(`Accessing file: ${(selectedJobDetails as any).fileName}. Browser download channel initiated.`);
                             }}
                             className="bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-[10px] uppercase px-2.5 py-1.5 rounded-lg shrink-0 flex items-center gap-1 cursor-pointer"
                           >

@@ -1,58 +1,57 @@
 import { createClient } from "@supabase/supabase-js";
 import { JobItem, getStoredJobs, saveJob as saveJobLocal } from "./localStorage";
-import { getCoreConfig } from "./coreConfig";
+import { getCoreConfig, isValidHttpUrl } from "./coreConfig";
 
 const metaEnv = (import.meta as any).env || {};
-
-function isValidHttpUrl(str: any): boolean {
-  if (typeof str !== "string") return false;
-  const trimmed = str.trim();
-  if (!trimmed || trimmed === "undefined" || trimmed === "null") return false;
-  try {
-    const url = new URL(trimmed);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch (_) {
-    return false;
-  }
-}
 
 const config = getCoreConfig();
 export const DEFAULT_URL = config.supabaseUrl;
 export const DEFAULT_KEY = config.supabaseKey;
 
-console.log("Supabase Client: Initializing main connection cluster with fail-safe support...", DEFAULT_URL);
+function createMockQueryBuilder() {
+  const builder: any = {
+    select: () => builder,
+    insert: () => builder,
+    update: () => builder,
+    upsert: () => builder,
+    delete: () => builder,
+    eq: () => builder,
+    neq: () => builder,
+    gt: () => builder,
+    gte: () => builder,
+    lt: () => builder,
+    lte: () => builder,
+    like: () => builder,
+    ilike: () => builder,
+    is: () => builder,
+    in: () => builder,
+    contains: () => builder,
+    containedBy: () => builder,
+    range: () => builder,
+    order: () => builder,
+    limit: () => builder,
+    offset: () => builder,
+    single: async () => ({ data: null, error: null }),
+    maybeSingle: async () => ({ data: null, error: null }),
+    then: (resolve: any) => resolve({ data: [], error: null })
+  };
+  return builder;
+}
 
-let supabaseClient: any;
-try {
-  supabaseClient = createClient(DEFAULT_URL, DEFAULT_KEY);
-} catch (err) {
-  console.error("Supabase fail-safe mode activated due to initialization failure:", err);
-  // Elegant mock fallback client to prevent any black/white screens or runtime crashes
-  supabaseClient = {
+function createFallbackSupabaseClient() {
+  return {
     auth: {
       getSession: async () => ({ data: { session: null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
-      signInWithOAuth: async () => ({ data: null, error: new Error("Supabase is currently offline.") }),
+      signInWithOAuth: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
       signOut: async () => ({ error: null }),
-      signInWithPassword: async () => ({ data: null, error: new Error("Supabase is currently offline.") }),
-      signUp: async () => ({ data: null, error: new Error("Supabase is currently offline.") }),
+      signInWithPassword: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
+      signUp: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
     },
-    from: () => ({
-      select: () => ({
-        limit: () => ({ data: [], error: null }),
-        order: () => ({ data: [], error: null }),
-      }),
-      insert: () => ({
-        select: () => ({ data: [], error: null }),
-      }),
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-      upsert: () => ({}),
-    }),
+    from: () => createMockQueryBuilder(),
     storage: {
       from: () => ({
-        upload: async () => ({ data: null, error: new Error("Supabase is currently offline.") }),
+        upload: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
         getPublicUrl: () => ({ data: { publicUrl: "" } }),
       }),
     },
@@ -65,17 +64,39 @@ try {
   };
 }
 
+let supabaseClient: any;
+if (isValidHttpUrl(DEFAULT_URL) && DEFAULT_KEY) {
+  try {
+    supabaseClient = createClient(DEFAULT_URL, DEFAULT_KEY);
+    console.log("Supabase Client: Initialized connection cluster to", DEFAULT_URL);
+  } catch (err) {
+    console.warn("Supabase client init issue, operating in offline fail-safe mode:", err);
+    supabaseClient = createFallbackSupabaseClient();
+  }
+} else {
+  console.warn("Supabase URL or Key invalid, operating in offline fail-safe mode.");
+  supabaseClient = createFallbackSupabaseClient();
+}
+
 export const supabase = supabaseClient;
 
 export function refreshSupabaseClient() {
-  console.log("Supabase Client is a strict singleton and cannot be re-initialized.");
-  return supabase;
+  const currentConfig = getCoreConfig();
+  try {
+    if (isValidHttpUrl(currentConfig.supabaseUrl) && currentConfig.supabaseKey) {
+      supabaseClient = createClient(currentConfig.supabaseUrl, currentConfig.supabaseKey);
+    }
+  } catch (err) {
+    console.warn("Could not re-initialize Supabase client:", err);
+  }
+  return supabaseClient;
 }
 
-// Automatically subscribe to key updates (warn user that restart/refresh is needed)
+// Automatically subscribe to key updates
 if (typeof window !== "undefined") {
   window.addEventListener("bato_sam_keys_updated", () => {
-    console.log("Supabase keys changed, please reload page to initialize new client connection.");
+    console.log("Supabase keys updated, refreshing client connection.");
+    refreshSupabaseClient();
   });
 }
 
@@ -341,6 +362,87 @@ export async function createUserInSupabase(userData: any): Promise<boolean> {
   } catch (err) {
     console.error("Error saving user to Supabase:", err);
     return false;
+  }
+}
+
+// Fetch registered users from Supabase ('profiles' and 'users' tables)
+export async function fetchUsersFromSupabase(): Promise<any[]> {
+  try {
+    const { getStoredUsers } = await import("./userSession");
+    
+    // 1. Query profiles table
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("*");
+
+    // 2. Query users table
+    const { data: users } = await supabase
+      .from("users")
+      .select("*");
+
+    const userMap = new Map<string, any>();
+
+    if (profiles && Array.isArray(profiles)) {
+      profiles.forEach((p: any) => {
+        const key = (p.email || p.id || "").toString().toLowerCase().trim();
+        if (key) userMap.set(key, p);
+      });
+    }
+
+    if (users && Array.isArray(users)) {
+      users.forEach((u: any) => {
+        const key = (u.email || u.id || "").toString().toLowerCase().trim();
+        if (key) {
+          const existing = userMap.get(key) || {};
+          userMap.set(key, { ...existing, ...u });
+        }
+      });
+    }
+
+    if (userMap.size === 0) {
+      return getStoredUsers();
+    }
+
+    const mappedUsers: any[] = Array.from(userMap.values()).map((u: any) => ({
+      id: u.id || `BATO-CLI-${Math.floor(1000 + Math.random() * 9000)}`,
+      fullName: u.full_name || u.fullName || u.email?.split("@")[0] || "Registered Client",
+      email: u.email || "",
+      phone: u.phone || "Google Auth",
+      studentId: u.student_id || u.studentId,
+      inviteCode: u.invite_code || u.inviteCode || `BATO-INV-${Math.floor(1000 + Math.random() * 9000)}`,
+      referralCount: parseInt(u.referral_count || u.referralCount || "0") || 0,
+      referredEmails: u.referred_emails || u.referredEmails || [],
+      avatarUrl: u.avatar_url || u.avatarUrl || "",
+      isGoogleUser: u.is_google_user || u.isGoogleUser || false,
+      role: u.role || "client",
+      idType: u.id_type || u.idType,
+      idNumber: u.id_number || u.idNumber,
+      address: u.address || "",
+      bio: u.bio || ""
+    }));
+
+    // Merge local users so no unsynced local registration is lost
+    const localUsers = getStoredUsers();
+    localUsers.forEach(lu => {
+      const luEmail = (lu.email || "").toLowerCase().trim();
+      if (luEmail && !mappedUsers.some(mu => (mu.email || "").toLowerCase().trim() === luEmail)) {
+        mappedUsers.push(lu);
+      }
+    });
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem("bato_sam_registered_users", JSON.stringify(mappedUsers));
+    }
+
+    return mappedUsers;
+  } catch (err) {
+    console.error("Error fetching users from Supabase:", err);
+    try {
+      const { getStoredUsers } = await import("./userSession");
+      return getStoredUsers();
+    } catch (_) {
+      return [];
+    }
   }
 }
 

@@ -312,16 +312,21 @@ export async function syncUserProfileFromSupabase(email: string): Promise<UserAc
   try {
     const cleanEmail = email.trim().toLowerCase();
     
-    // Query profiles table
-    const { data: profile, error } = await supabase
+    // Query profiles table first
+    let { data: profile } = await supabase
       .from("profiles")
       .select("*")
       .eq("email", cleanEmail)
       .maybeSingle();
 
-    if (error) {
-      console.warn("Could not auto-fetch user from Supabase 'profiles':", error);
-      return null;
+    // Query users table if not in profiles
+    if (!profile) {
+      const { data: uData } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", cleanEmail)
+        .maybeSingle();
+      profile = uData;
     }
 
     if (profile) {

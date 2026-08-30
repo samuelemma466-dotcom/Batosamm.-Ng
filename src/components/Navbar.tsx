@@ -1,11 +1,15 @@
 import React, { useState } from "react";
-import { ShieldCheck, Phone, Award, Home, Printer, Briefcase, GraduationCap, FolderOpen, HelpCircle, Clock, User, Sun, Moon, LogIn } from "lucide-react";
+import { 
+  ShieldCheck, Phone, Award, Home, Printer, Briefcase, 
+  GraduationCap, FolderOpen, HelpCircle, Clock, User, 
+  Sun, Moon, LogIn, Search, Bell, Zap 
+} from "lucide-react";
 import BatoLogo from "./BatoLogo";
 import { UserAccount } from "../utils/userSession";
 
 interface NavbarProps {
-  currentTab: "home" | "printing" | "cac" | "academy" | "dashboard" | "track" | "profile";
-  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "dashboard" | "track" | "profile") => void;
+  currentTab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile";
+  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile") => void;
   isAdmin: boolean;
   onLogoutAdmin: () => void;
   onLogoTripleClick: () => void;
@@ -14,6 +18,8 @@ interface NavbarProps {
   currentUser: UserAccount | null;
   onOpenSidebar: () => void;
   onOpenLoginModal: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenNotifications?: () => void;
 }
 
 export default function Navbar({ 
@@ -26,7 +32,9 @@ export default function Navbar({
   onToggleTheme,
   currentUser,
   onOpenSidebar,
-  onOpenLoginModal
+  onOpenLoginModal,
+  onOpenCommandPalette,
+  onOpenNotifications
 }: NavbarProps) {
   const [clickCount, setClickCount] = useState(0);
   const [lastClickTime, setLastClickTime] = useState(0);
@@ -52,7 +60,8 @@ export default function Navbar({
     { id: "printing", label: "Printing", icon: <Printer className="h-4 w-4" /> },
     { id: "cac", label: "CAC", icon: <Briefcase className="h-4 w-4" /> },
     { id: "academy", label: "Academy", icon: <GraduationCap className="h-4 w-4" /> },
-    ...(isAdmin ? [{ id: "dashboard", label: "Admin Vault", icon: <FolderOpen className="h-4 w-4" /> }] : [])
+    { id: "wallet", label: "Wallet", icon: <FolderOpen className="h-4 w-4" /> },
+    ...(isAdmin ? [{ id: "dashboard", label: "Admin Vault", icon: <ShieldCheck className="h-4 w-4" /> }] : [])
   ] as const;
 
   return (
@@ -84,7 +93,7 @@ export default function Navbar({
 
           {/* Desktop Nav Items - Only show if user is logged in */}
           {currentUser && (
-            <nav className="flex items-center gap-8 text-xs font-black uppercase tracking-widest">
+            <nav className="flex items-center gap-6 lg:gap-8 text-xs font-black uppercase tracking-widest">
               {navItems.map((item) => (
                 <button
                   key={item.id}
@@ -102,15 +111,40 @@ export default function Navbar({
             </nav>
           )}
 
-          {/* Action Button & Theme Toggle */}
-          <div className="flex items-center gap-4">
+          {/* Quick Search, Notifications, Action Button & Theme Toggle */}
+          <div className="flex items-center gap-3">
+            
+            {/* Quick Spotlight Search Trigger */}
+            <button
+              onClick={onOpenCommandPalette}
+              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-500 dark:text-zinc-400 text-xs font-semibold transition-all cursor-pointer shadow-xs"
+              title="Open Spotlight Search (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Search...</span>
+              <kbd className="font-mono text-[9px] bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 dark:text-zinc-400 font-bold">
+                ⌘K
+              </kbd>
+            </button>
+
+            {/* Notification Bell */}
+            <button
+              onClick={onOpenNotifications}
+              className="relative p-2.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer flex items-center justify-center border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
+              title="View Activity & Notifications"
+            >
+              <Bell className="h-4.5 w-4.5" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            </button>
+
+            {/* Theme Toggle */}
             <button
               onClick={onToggleTheme}
               className="p-2.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer flex items-center justify-center border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
               title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label="Toggle Theme"
             >
-              {theme === "dark" ? <Sun className="h-4.5 w-4.5 text-amber-400 animate-pulse" /> : <Moon className="h-4.5 w-4.5" />}
+              {theme === "dark" ? <Sun className="h-4.5 w-4.5 text-amber-400" /> : <Moon className="h-4.5 w-4.5" />}
             </button>
 
             {currentUser ? (
@@ -146,7 +180,7 @@ export default function Navbar({
       </header>
 
       {/* 2. MOBILE TOP BAR (Fixed on top for brand recognition) */}
-      <div className="sticky top-0 z-40 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-[#1A1A1A] dark:text-zinc-100 px-4 py-3.5 flex items-center justify-between md:hidden select-none transition-colors duration-300">
+      <div className="sticky top-0 z-40 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-[#1A1A1A] dark:text-zinc-100 px-4 py-3 flex items-center justify-between md:hidden select-none transition-colors duration-300">
         <div 
           onClick={handleLogoClick}
           className="flex items-center gap-2.5 cursor-pointer active:scale-95 transition-all"
@@ -162,7 +196,27 @@ export default function Navbar({
           </div>
         </div>
         
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          {/* Quick Search */}
+          <button
+            onClick={onOpenCommandPalette}
+            className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer flex items-center justify-center border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
+            title="Search"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
+          {/* Activity Alerts */}
+          <button
+            onClick={onOpenNotifications}
+            className="relative p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer flex items-center justify-center border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
+            title="Activity Notifications"
+          >
+            <Bell className="h-4 w-4" />
+            <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          </button>
+
+          {/* Theme Toggle */}
           <button
             onClick={onToggleTheme}
             className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-850 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer flex items-center justify-center border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
@@ -198,50 +252,6 @@ export default function Navbar({
           )}
         </div>
       </div>
-
-      {/* 3. MOBILE BOTTOM NAVIGATION BAR - Only show if logged in */}
-      {currentUser && (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/90 dark:bg-zinc-950/90 border-t border-zinc-200/80 dark:border-zinc-800/80 backdrop-blur-md md:hidden shadow-sm pb-safe transition-colors duration-300">
-          <div className="flex items-center justify-around h-16 px-2">
-            {navItems.map((item) => {
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onChangeTab(item.id as any);
-                    // Soft haptic tick for premium mobile feel
-                    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-                      try {
-                        navigator.vibrate(15);
-                      } catch (e) {}
-                    }
-                  }}
-                  className="flex flex-col items-center justify-center w-14 h-14 rounded-md transition-all relative cursor-pointer active:scale-90 transform-gpu duration-150"
-                  style={{ WebkitTapHighlightColor: "transparent" }}
-                >
-                  {/* Active Minimalist Indicator Pill */}
-                  {isActive && (
-                    <span className="absolute top-1.5 h-1.5 w-6 rounded-full bg-black dark:bg-white" />
-                  )}
-                  
-                  <div className={`transition-colors duration-200 ${
-                    isActive ? "text-black dark:text-white scale-105" : "text-zinc-400 dark:text-zinc-500"
-                  }`}>
-                    {item.icon}
-                  </div>
-                  
-                  <span className={`text-[8px] font-black mt-1 uppercase tracking-widest transition-colors duration-200 ${
-                    isActive ? "text-black dark:text-white" : "text-zinc-400 dark:text-zinc-500"
-                  }`}>
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
     </>
   );
 }

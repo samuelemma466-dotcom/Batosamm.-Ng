@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from "motion/react";
 import { 
   X, User, Mail, Smartphone, ShieldCheck, MapPin, 
   History, Share2, Copy, Sparkles, Settings, Eye, 
-  EyeOff, HelpCircle, FileText, LogOut, ChevronDown, Check, Loader2, RefreshCw
+  EyeOff, HelpCircle, FileText, LogOut, ChevronDown, Check, Loader2, RefreshCw,
+  Wallet
 } from "lucide-react";
 import { UserAccount, getCurrentUser, logoutUser, updateUserIdentification } from "../utils/userSession";
 import { getStoredJobs, JobItem } from "../utils/localStorage";
@@ -427,7 +428,24 @@ export default function SidebarMenu({
                   </AnimatePresence>
                 </div>
 
-                {/* 2. MY ACTIVITY */}
+                {/* 2. DIGITAL WALLET & RECEIPTS */}
+                <button
+                  onClick={() => {
+                    onClose();
+                    onChangeTab("wallet");
+                  }}
+                  className="w-full flex items-center justify-between p-4 border border-zinc-200/60 dark:border-zinc-900 rounded-[20px] bg-zinc-50/50 dark:bg-zinc-900/20 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <Wallet className="h-4.5 w-4.5 text-zinc-400 dark:text-zinc-500" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-zinc-700 dark:text-zinc-300">Document Wallet</span>
+                  </div>
+                  <span className="text-[9px] font-mono font-black uppercase text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                    Vault
+                  </span>
+                </button>
+
+                {/* 3. MY ACTIVITY */}
                 <div className="border border-zinc-200/60 dark:border-zinc-900 rounded-[20px] overflow-hidden">
                   <button 
                     onClick={() => toggleSection("activity")}

@@ -1,14 +1,33 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "motion/react";
-import { Briefcase, Printer, GraduationCap, ArrowRight, Sparkles, ChevronRight } from "lucide-react";
+import { 
+  Briefcase, 
+  Printer, 
+  GraduationCap, 
+  ArrowRight, 
+  Sparkles, 
+  ChevronRight,
+  Receipt,
+  Eye,
+  ShieldCheck,
+  DownloadCloud
+} from "lucide-react";
 import { UserAccount } from "../utils/userSession";
+import InvoiceGeneratorModal from "./InvoiceGeneratorModal";
+import DigitalVerificationModal from "./DigitalVerificationModal";
+import InteractivePrintProofModal from "./InteractivePrintProofModal";
 
 interface UserDashboardProps {
   currentUser: UserAccount | null;
   onSelectService: (service: "cac" | "printing" | "academy") => void;
+  onNavigateToTab?: (tab: any) => void;
 }
 
-export default function UserDashboard({ currentUser, onSelectService }: UserDashboardProps) {
+export default function UserDashboard({ currentUser, onSelectService, onNavigateToTab }: UserDashboardProps) {
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [showVerificationModal, setShowVerificationModal] = useState(false);
+  const [showProofModal, setShowProofModal] = useState(false);
+
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good Morning";
@@ -121,6 +140,82 @@ export default function UserDashboard({ currentUser, onSelectService }: UserDash
         </div>
       </div>
 
+      {/* ENTERPRISE OPERATIONS & UTILITIES TOOLKIT */}
+      <div className="space-y-4 pt-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[10px] font-mono font-black uppercase text-zinc-400 dark:text-zinc-500 tracking-[0.25em] flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            ADVANCED CLIENT UTILITIES
+          </h2>
+          <span className="text-[9px] font-mono text-zinc-400">INSTANT ACCESS</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Invoice & Quote Generator */}
+          <button
+            type="button"
+            onClick={() => setShowInvoiceModal(true)}
+            className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800 hover:border-amber-500/50 text-left transition-all group cursor-pointer shadow-sm hover:shadow-md"
+          >
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20 mb-3 group-hover:scale-105 transition-transform">
+              <Receipt className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-tight">
+              Tax Invoice & Quotation Studio
+            </h3>
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 leading-relaxed">
+              Generate official pro-forma & VAT invoices with 1-click WhatsApp dispatch and PDF download.
+            </p>
+            <div className="mt-3 flex items-center gap-1 text-[10px] font-bold text-amber-500 uppercase tracking-wider">
+              <span>Open Studio</span>
+              <ChevronRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </button>
+
+          {/* 3D Print Proof Simulator */}
+          <button
+            type="button"
+            onClick={() => setShowProofModal(true)}
+            className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800 hover:border-blue-500/50 text-left transition-all group cursor-pointer shadow-sm hover:shadow-md"
+          >
+            <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center border border-blue-500/20 mb-3 group-hover:scale-105 transition-transform">
+              <Eye className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-tight">
+              3D Print Proof Simulator
+            </h3>
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 leading-relaxed">
+              Preview realistic Spot UV gloss, Gold Hot-Foil shimmer, and mechanical spiral spine thickness.
+            </p>
+            <div className="mt-3 flex items-center gap-1 text-[10px] font-bold text-blue-500 uppercase tracking-wider">
+              <span>Inspect Simulator</span>
+              <ChevronRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </button>
+
+          {/* Digital Certificate & Authenticator */}
+          <button
+            type="button"
+            onClick={() => setShowVerificationModal(true)}
+            className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800 hover:border-emerald-500/50 text-left transition-all group cursor-pointer shadow-sm hover:shadow-md"
+          >
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/20 mb-3 group-hover:scale-105 transition-transform">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-tight">
+              Digital Certificate Seal
+            </h3>
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 leading-relaxed">
+              Generate cryptographic QR-authenticated certificates for Academy enrollments and CAC filings.
+            </p>
+            <div className="mt-3 flex items-center gap-1 text-[10px] font-bold text-emerald-500 uppercase tracking-wider">
+              <span>Verify & View</span>
+              <ChevronRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* Dynamic referral prompt strip */}
       <div className="bg-zinc-50 dark:bg-zinc-900/10 border border-zinc-200/40 dark:border-zinc-850 p-6 rounded-[28px] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -141,6 +236,25 @@ export default function UserDashboard({ currentUser, onSelectService }: UserDash
           Get Invite Link
         </button>
       </div>
+
+      {/* Modals */}
+      <InvoiceGeneratorModal
+        isOpen={showInvoiceModal}
+        onClose={() => setShowInvoiceModal(false)}
+        initialClientName={currentUser?.fullName || ""}
+        initialEmail={currentUser?.email || ""}
+        initialPhone={currentUser?.phone || ""}
+      />
+
+      <DigitalVerificationModal
+        isOpen={showVerificationModal}
+        onClose={() => setShowVerificationModal(false)}
+      />
+
+      <InteractivePrintProofModal
+        isOpen={showProofModal}
+        onClose={() => setShowProofModal(false)}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // BATO SAM. NG - High-End Master Production System Core
-// Hard-injected, auto-provisioned configuration architecture.
+// Dynamic multi-environment configuration architecture.
 
 export const BATO_SUPABASE_URL = "https://hmxipypodquyodgwngjt.supabase.co";
 export const BATO_SUPABASE_KEY = "sb_publishable_zWeQHBetKMtBcy3ZMEY_Xg_w4jujMFG";
@@ -25,59 +25,66 @@ export interface BatoCorePayload {
   initializedAt: string;
 }
 
-// Auto-provisioning routine on module load
-export function initBatoCore() {
-  if (typeof window === "undefined") return null;
-
-  // Always enforce fallback API key in localStorage
-  if (!localStorage.getItem("bato_gemini_api_key")) {
-    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
-    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
-  } else if (localStorage.getItem("bato_gemini_model") === "gemini-2.5-flash") {
-    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
-  }
-
-  let existing = localStorage.getItem("_BATO_CORE_");
-  if (!existing) {
-    const payload: BatoCorePayload = {
-      supabaseUrl: BATO_SUPABASE_URL,
-      supabaseKey: BATO_SUPABASE_KEY,
-      firebaseConfig: BATO_FIREBASE_CONFIG,
-      geminiKey: BATO_GEMINI_KEY,
-      initializedAt: new Date().toISOString()
-    };
-    localStorage.setItem("_BATO_CORE_", JSON.stringify(payload));
-    
-    console.log("⚙️ [Bato Core] Hardcoded engine parameters auto-provisioned successfully.");
-    return payload;
-  }
-
+export function isValidHttpUrl(str: any): boolean {
+  if (typeof str !== "string") return false;
+  const trimmed = str.trim();
+  if (!trimmed || trimmed === "undefined" || trimmed === "null") return false;
   try {
-    const parsed = JSON.parse(existing) as BatoCorePayload;
-    if (!parsed.geminiKey) {
-      parsed.geminiKey = BATO_GEMINI_KEY;
-      localStorage.setItem("_BATO_CORE_", JSON.stringify(parsed));
-    }
-    return parsed;
-  } catch (e) {
-    console.warn("Failed to parse existing core, re-initializing defaults:", e);
-    return null;
+    const url = new URL(trimmed);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch (_) {
+    return false;
   }
 }
 
-// Retrieve config parameters reactively
+// Retrieve config parameters reactively, prioritizing environment variables
 export function getCoreConfig(): BatoCorePayload {
-  const local = typeof window !== "undefined" ? localStorage.getItem("_BATO_CORE_") : null;
-  if (local) {
-    try {
-      return JSON.parse(local);
-    } catch (e) {}
-  }
+  const metaEnv = (typeof import.meta !== "undefined" && (import.meta as any).env) || {};
+
+  const rawUrl = 
+    metaEnv.VITE_SUPABASE_URL || 
+    (typeof window !== "undefined" ? localStorage.getItem("bato_sam_supabase_url") : null);
+
+  const supabaseUrl = isValidHttpUrl(rawUrl) ? rawUrl.trim() : BATO_SUPABASE_URL;
+
+  const rawKey = 
+    metaEnv.VITE_SUPABASE_ANON_KEY || 
+    metaEnv.VITE_SUPABASE_KEY || 
+    (typeof window !== "undefined" ? localStorage.getItem("bato_sam_supabase_key") : null);
+
+  const supabaseKey = (rawKey && typeof rawKey === "string" && rawKey.trim()) ? rawKey.trim() : BATO_SUPABASE_KEY;
+
+  const firebaseConfig = {
+    apiKey: metaEnv.VITE_FIREBASE_API_KEY || BATO_FIREBASE_CONFIG.apiKey,
+    authDomain: metaEnv.VITE_FIREBASE_AUTH_DOMAIN || BATO_FIREBASE_CONFIG.authDomain,
+    projectId: metaEnv.VITE_FIREBASE_PROJECT_ID || BATO_FIREBASE_CONFIG.projectId,
+    storageBucket: metaEnv.VITE_FIREBASE_STORAGE_BUCKET || BATO_FIREBASE_CONFIG.storageBucket,
+    messagingSenderId: metaEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || BATO_FIREBASE_CONFIG.messagingSenderId,
+    appId: metaEnv.VITE_FIREBASE_APP_ID || BATO_FIREBASE_CONFIG.appId,
+    measurementId: metaEnv.VITE_FIREBASE_MEASUREMENT_ID || BATO_FIREBASE_CONFIG.measurementId
+  };
+
+  const geminiKey = 
+    metaEnv.GEMINI_API_KEY || 
+    (typeof window !== "undefined" ? localStorage.getItem("bato_gemini_api_key") : null) || 
+    BATO_GEMINI_KEY;
+
   return {
-    supabaseUrl: BATO_SUPABASE_URL,
-    supabaseKey: BATO_SUPABASE_KEY,
-    firebaseConfig: BATO_FIREBASE_CONFIG,
-    geminiKey: BATO_GEMINI_KEY,
+    supabaseUrl,
+    supabaseKey,
+    firebaseConfig,
+    geminiKey,
     initializedAt: new Date().toISOString()
   };
+}
+
+export function initBatoCore() {
+  if (typeof window === "undefined") return null;
+
+  const config = getCoreConfig();
+  if (!localStorage.getItem("bato_gemini_api_key")) {
+    localStorage.setItem("bato_gemini_api_key", config.geminiKey);
+    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
+  }
+  return config;
 }

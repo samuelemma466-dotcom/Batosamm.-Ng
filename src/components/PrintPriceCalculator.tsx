@@ -2,16 +2,18 @@ import React, { useState, useEffect } from "react";
 import { Calculator, Sparkles, HelpCircle, Coins, Layers, CheckCircle2 } from "lucide-react";
 import { getPricingConfig } from "../utils/pricingConfig";
 
+export type PrintFinishingOption = "None" | "Stapling" | "Spiral Binding" | "Hardback Cover" | "Laminating" | "UV Spot Coating" | "Soft-Touch Lamination" | "Gold Foil Stamping";
+
 interface PrintPriceCalculatorProps {
   onApplySpecs?: (specs: {
     paperWeight: "80gsm" | "120gsm" | "250gsm" | "300gsm";
-    finishing: "None" | "Stapling" | "Spiral Binding" | "Hardback Cover" | "Laminating";
+    finishing: PrintFinishingOption;
     quantity: number;
     colorMode: "Mono" | "Color";
   }) => void;
   initialSpecs?: {
     paperWeight: "80gsm" | "120gsm" | "250gsm" | "300gsm";
-    finishing: "None" | "Stapling" | "Spiral Binding" | "Hardback Cover" | "Laminating";
+    finishing: PrintFinishingOption;
     quantity: number;
     colorMode: "Mono" | "Color";
   };
@@ -23,7 +25,7 @@ export default function PrintPriceCalculator({ onApplySpecs, initialSpecs }: Pri
     initialSpecs?.paperWeight || "80gsm"
   );
   const [paperFinish, setPaperFinish] = useState<"Glossy" | "Matte" | "Satin" | "Uncoated">("Uncoated");
-  const [finishing, setFinishing] = useState<"None" | "Stapling" | "Spiral Binding" | "Hardback Cover" | "Laminating">(
+  const [finishing, setFinishing] = useState<PrintFinishingOption>(
     initialSpecs?.finishing || "None"
   );
   const [colorMode, setColorMode] = useState<"Mono" | "Color">(initialSpecs?.colorMode || "Mono");
