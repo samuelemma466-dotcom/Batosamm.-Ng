@@ -1,7 +1,8 @@
 import React from "react";
 import { motion } from "motion/react";
-import { ArrowRight, ShieldCheck, Printer, GraduationCap, Briefcase } from "lucide-react";
+import { ArrowRight, ShieldCheck, Printer, GraduationCap, Briefcase, Calculator } from "lucide-react";
 import BatoLogo from "./BatoLogo";
+import ClientTestimonialsSection from "./ClientTestimonialsSection";
 
 interface LandingViewProps {
   onGetStarted: () => void;
@@ -147,6 +148,16 @@ export default function LandingView({ onGetStarted, onLogoTripleClick }: Landing
             <span>LAUNCH APPLICATION PORTAL</span>
             <ArrowRight className="h-4 w-4 group-hover:translate-x-1.5 transition-transform duration-300" />
           </button>
+        </motion.div>
+
+        {/* Client Testimonials Showcase */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, delay: 0.5 }}
+          className="w-full pt-8"
+        >
+          <ClientTestimonialsSection />
         </motion.div>
       </main>
 

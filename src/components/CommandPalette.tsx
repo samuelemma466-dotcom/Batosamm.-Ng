@@ -17,6 +17,8 @@ interface CommandPaletteProps {
   onOpenInvoice?: () => void;
   onOpenVerification?: () => void;
   onOpenProof?: () => void;
+  onOpenPrepress?: () => void;
+  onOpenSignOff?: () => void;
 }
 
 export default function CommandPalette({
@@ -28,7 +30,9 @@ export default function CommandPalette({
   theme,
   onOpenInvoice,
   onOpenVerification,
-  onOpenProof
+  onOpenProof,
+  onOpenPrepress,
+  onOpenSignOff
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [recentJobs, setRecentJobs] = useState<JobItem[]>([]);
@@ -76,6 +80,8 @@ export default function CommandPalette({
     { id: "invoice_tool", label: "Tax Invoice & Quotation Studio", icon: <FileText className="w-4 h-4 text-amber-500" />, section: "Enterprise Tool", type: "action", action: onOpenInvoice },
     { id: "proof_tool", label: "3D Print Proof & Texture Simulator", icon: <Sparkles className="w-4 h-4 text-blue-500" />, section: "Enterprise Tool", type: "action", action: onOpenProof },
     { id: "verify_tool", label: "Digital Certificate & Authenticator", icon: <ShieldCheck className="w-4 h-4 text-emerald-500" />, section: "Enterprise Tool", type: "action", action: onOpenVerification },
+    { id: "prepress_tool", label: "Prepress Caliper & Sheet Yield Studio", icon: <Calculator className="w-4 h-4 text-indigo-500" />, section: "Enterprise Tool", type: "action", action: onOpenPrepress },
+    { id: "signoff_tool", label: "Client Proof Sign-Off & E-Signature Pad", icon: <CheckCircle2 className="w-4 h-4 text-purple-500" />, section: "Enterprise Tool", type: "action", action: onOpenSignOff },
   ];
 
   const filteredNav = quickNav.filter(item => 

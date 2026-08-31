@@ -28,6 +28,7 @@ import {
   Sparkles, 
   Smartphone,
   CheckCircle,
+  FileSpreadsheet,
   Settings,
   Wrench,
   FileCheck,
@@ -318,6 +319,42 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     }
   };
 
+  const handleExportCSV = () => {
+    const allJobs = getStoredJobs();
+    if (allJobs.length === 0) {
+      alert("No active or archived jobs in queue to export.");
+      return;
+    }
+    const headers = ["Job ID", "Work Type", "Client/Applicant Name", "Contact Phone", "Status", "Submission Date", "Total Fee (NGN)", "Assigned Staff"];
+    const rows = allJobs.map(j => {
+      const isCac = "companyName" in j;
+      const isPrint = "fileDetails" in j;
+      const type = isCac ? "CAC Corporate Filing" : isPrint ? "Digital Print Order" : "Academy Enrollment";
+      const name = isCac ? (j as any).applicantName : isPrint ? (j as any).customerName : (j as any).studentName;
+      const contact = (j as any).phone || "N/A";
+      const cost = (j as any).totalCost || 0;
+      const staff = (j as any).assignedToName || "Unassigned";
+      return [
+        `"${j.id}"`,
+        `"${type}"`,
+        `"${(name || '').replace(/"/g, '""')}"`,
+        `"${contact}"`,
+        `"${j.status || 'Pending'}"`,
+        `"${j.timestamp || ''}"`,
+        `"${cost}"`,
+        `"${staff}"`
+      ].join(",");
+    });
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `bato_sam_production_manifest_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleFullSystemWipe = () => {
     if (confirm("⚠️ FULL SYSTEM DATA WIPE & REALTIME DATA RESET:\n\nThis will permanently purge all mock data, test customer accounts, past print dockets, CAC filings, and visitor logs. The system will be restored to 100% clean realtime state ready for live production customers.\n\nProceed with full data wipe?")) {
       const result = fullSystemDataWipe(true);
@@ -600,6 +637,14 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={handleExportCSV}
+                  title="Export all orders, filings, and enrollments to a formatted CSV production manifest"
+                  className="flex items-center gap-1.5 rounded-[16px] border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 px-3.5 py-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 transition-all cursor-pointer shadow-sm"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span>Export Manifest (CSV)</span>
+                </button>
                 {role === "ADMIN" && (
                   <>
                     <button

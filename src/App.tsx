@@ -29,6 +29,8 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import InvoiceGeneratorModal from "./components/InvoiceGeneratorModal";
 import DigitalVerificationModal from "./components/DigitalVerificationModal";
 import InteractivePrintProofModal from "./components/InteractivePrintProofModal";
+import PrepressStudioModal from "./components/PrepressStudioModal";
+import ClientSignOffModal from "./components/ClientSignOffModal";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
@@ -96,6 +98,8 @@ export default function App() {
   const [showGlobalInvoice, setShowGlobalInvoice] = useState(false);
   const [showGlobalVerification, setShowGlobalVerification] = useState(false);
   const [showGlobalProof, setShowGlobalProof] = useState(false);
+  const [showGlobalPrepress, setShowGlobalPrepress] = useState(false);
+  const [showGlobalSignOff, setShowGlobalSignOff] = useState(false);
   const [isAdmin, setIsAdmin] = useState(() => {
     try {
       const role = localStorage.getItem("bato_user_role");
@@ -833,6 +837,8 @@ export default function App() {
           onOpenInvoice={() => setShowGlobalInvoice(true)}
           onOpenVerification={() => setShowGlobalVerification(true)}
           onOpenProof={() => setShowGlobalProof(true)}
+          onOpenPrepress={() => setShowGlobalPrepress(true)}
+          onOpenSignOff={() => setShowGlobalSignOff(true)}
         />
 
         {/* Live Notification Activity Slide-Over Center */}
@@ -865,6 +871,19 @@ export default function App() {
           initialColorMode="Color"
           initialFinishing="Spiral Binding"
           onClose={() => setShowGlobalProof(false)}
+        />
+
+        {/* Global Prepress & Caliper Studio Modal */}
+        <PrepressStudioModal
+          isOpen={showGlobalPrepress}
+          onClose={() => setShowGlobalPrepress(false)}
+        />
+
+        {/* Global Client Proof Sign-Off & E-Signature Pad Modal */}
+        <ClientSignOffModal
+          isOpen={showGlobalSignOff}
+          clientName={currentUser?.fullName || "Valued Client"}
+          onClose={() => setShowGlobalSignOff(false)}
         />
       </div>
 

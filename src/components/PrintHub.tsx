@@ -35,6 +35,9 @@ import { enhanceDocumentImage } from "../utils/imageEnhancer";
 import PrintPriceCalculator from "./PrintPriceCalculator";
 import ProductionDiscussionRoom from "./ProductionDiscussionRoom";
 import InteractivePrintProofModal from "./InteractivePrintProofModal";
+import PrepressStudioModal from "./PrepressStudioModal";
+import ClientSignOffModal from "./ClientSignOffModal";
+import { Calculator } from "lucide-react";
 
 export default function PrintHub() {
   // Hub Mode: "print" (Standard Printing Configurator) vs "conversion" (Standalone File Conversion Service)
@@ -42,6 +45,8 @@ export default function PrintHub() {
   const [showConversionReceiptModal, setShowConversionReceiptModal] = useState(false);
   const [conversionReceiptData, setConversionReceiptData] = useState<any>(null);
   const [showInteractiveProofModal, setShowInteractiveProofModal] = useState(false);
+  const [showPrepressStudioModal, setShowPrepressStudioModal] = useState(false);
+  const [showSignOffModal, setShowSignOffModal] = useState(false);
 
   // Configurator Steps
   const [currentStep, setCurrentStep] = useState(1);
@@ -2003,25 +2008,63 @@ export default function PrintHub() {
                     />
                   </div>
 
-                  {/* 3D Realistic Texture Simulator Banner */}
-                  <div className="p-4 rounded-[20px] bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 border border-blue-800 shadow-md">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-cyan-400 border border-cyan-400/30 flex items-center justify-center shrink-0">
-                        <Sparkles className="w-5 h-5 animate-pulse" />
+                  {/* 3D Realistic Texture Simulator & Prepress Studio Banner */}
+                  <div className="space-y-3">
+                    <div className="p-4 rounded-[20px] bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 border border-blue-800 shadow-md">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-cyan-400 border border-cyan-400/30 flex items-center justify-center shrink-0">
+                          <Sparkles className="w-5 h-5 animate-pulse" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black uppercase tracking-wider text-white">3D Dynamic Material & Texture Simulator</h4>
+                          <p className="text-[10px] text-zinc-300 font-medium">Inspect realistic Spot UV shine, metallic Gold Foil reflection, and spiral coil bindery before printing.</p>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="text-xs font-black uppercase tracking-wider text-white">3D Dynamic Material & Texture Simulator</h4>
-                        <p className="text-[10px] text-zinc-300 font-medium">Inspect realistic Spot UV shine, metallic Gold Foil reflection, and spiral coil bindery before printing.</p>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowInteractiveProofModal(true)}
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-lg shrink-0 flex items-center justify-center gap-1.5"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Launch 3D Simulator</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowInteractiveProofModal(true)}
-                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-lg shrink-0 flex items-center justify-center gap-1.5"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Launch 3D Simulator</span>
-                    </button>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowPrepressStudioModal(true)}
+                        className="p-3.5 rounded-[18px] bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 flex items-center justify-between gap-3 text-left transition-all cursor-pointer shadow-sm"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+                            <Calculator className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold text-slate-900 block">Prepress & Spine Caliper</span>
+                            <span className="text-[10px] text-slate-500 block font-medium">Calculate exact spine depth & paper yield</span>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowSignOffModal(true)}
+                        className="p-3.5 rounded-[18px] bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 flex items-center justify-between gap-3 text-left transition-all cursor-pointer shadow-sm"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
+                            <FileSignature className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold text-slate-900 block">Proof E-Signature Pad</span>
+                            <span className="text-[10px] text-slate-500 block font-medium">Authorize specifications with digital seal</span>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2567,6 +2610,21 @@ export default function PrintHub() {
           onClose={() => setShowInteractiveProofModal(false)}
         />
       )}
+
+      {/* Prepress Caliper & Yield Studio Modal */}
+      <PrepressStudioModal
+        isOpen={showPrepressStudioModal}
+        onClose={() => setShowPrepressStudioModal(false)}
+      />
+
+      {/* Client Proof Sign-Off Modal */}
+      <ClientSignOffModal
+        isOpen={showSignOffModal}
+        clientName={customerName || "Valued Client"}
+        orderId={fileName ? `PRNT-${Date.now().toString().slice(-4)}` : "PRNT-SPEC"}
+        jobTitle={fileName || `${jobType} Production (${paperSize}, ${paperWeight})`}
+        onClose={() => setShowSignOffModal(false)}
+      />
 
     </section>
   );
