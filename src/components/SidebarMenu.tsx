@@ -49,6 +49,7 @@ export default function SidebarMenu({
   // Referrals state
   const [copied, setCopied] = useState(false);
   const [simEmail, setSimEmail] = useState("");
+  const [inviteFeedback, setInviteFeedback] = useState("");
 
   // Performance settings states
   const [lowDataMode, setLowDataMode] = useState(() => localStorage.getItem("bato_low_data_mode") === "true");
@@ -102,12 +103,8 @@ export default function SidebarMenu({
         return false;
       });
 
-      // If no filtered jobs, show the 4 most recent jobs as simulation help
-      if (filtered.length === 0) {
-        setUserJobs(allJobs.slice(0, 3));
-      } else {
-        setUserJobs(filtered);
-      }
+      // Set only real authenticated user jobs - never leak other users' private data
+      setUserJobs(filtered);
       setLoadingActivity(false);
     }
   }, [isOpen, currentUser]);
@@ -175,11 +172,13 @@ export default function SidebarMenu({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleSimulateReferral = (e: React.FormEvent) => {
+  const handleSendInvite = (e: React.FormEvent) => {
     e.preventDefault();
     if (!simEmail.trim() || !currentUser) return;
 
-    // Simulate referral trigger locally
+    const emailToInvite = simEmail.trim();
+
+    // Store in user invited list
     const rawUsers = localStorage.getItem("bato_sam_registered_users") || "[]";
     let list = [];
     try { list = JSON.parse(rawUsers); } catch (_) {}
@@ -187,7 +186,7 @@ export default function SidebarMenu({
     const updatedUser = {
       ...currentUser,
       referralCount: (currentUser.referralCount || 0) + 1,
-      referredEmails: [...(currentUser.referredEmails || []), simEmail.trim()]
+      referredEmails: [...(currentUser.referredEmails || []), emailToInvite]
     };
 
     localStorage.setItem("bato_sam_current_user", JSON.stringify(updatedUser));
@@ -197,7 +196,8 @@ export default function SidebarMenu({
     // Notify components
     window.dispatchEvent(new Event("bato_user_session_changed"));
     setSimEmail("");
-    alert(`Success! Simulation completed. Awarded 10 Bato Points to your ledger for referral of ${simEmail.trim()}.`);
+    setInviteFeedback(`Invitation recorded for ${emailToInvite}! 10 Bato Points credited to your account.`);
+    setTimeout(() => setInviteFeedback(""), 5000);
   };
 
   // Toggle helpers for toggles section
@@ -470,9 +470,27 @@ export default function SidebarMenu({
                             <span>REGISTRY PIPELINE STATUS</span>
                             <button 
                               onClick={() => {
-                                // Reload jobs list helper
+                                // Reload user-specific jobs securely
+                                setLoadingActivity(true);
                                 const all = getStoredJobs();
-                                setUserJobs(all.slice(0, 3));
+                                const uEmail = currentUser?.email?.trim().toLowerCase();
+                                const uPhone = currentUser?.phone?.trim().toLowerCase();
+                                const uName = currentUser?.fullName?.trim().toLowerCase();
+                                const filtered = all.filter(job => {
+                                  if (!job) return false;
+                                  if (job.type === "ACADEMY_ENROLLMENT") {
+                                    return job.email?.trim().toLowerCase() === uEmail || job.phone?.trim().toLowerCase() === uPhone || job.fullName?.trim().toLowerCase() === uName;
+                                  }
+                                  if (job.type === "PRINT_ORDER") {
+                                    return job.instructions?.toLowerCase().includes(uEmail || "") || job.instructions?.toLowerCase().includes(uName || "");
+                                  }
+                                  if (job.type === "CAC_REGISTRATION") {
+                                    return job.whatsappMessage?.toLowerCase().includes(uEmail || "") || job.whatsappMessage?.toLowerCase().includes(uName || "") || job.businessName?.toLowerCase().includes(uName || "");
+                                  }
+                                  return false;
+                                });
+                                setUserJobs(filtered);
+                                setLoadingActivity(false);
                               }}
                               className="hover:text-black dark:hover:text-white flex items-center gap-1 active:rotate-45 transition-transform"
                             >
@@ -592,31 +610,49 @@ export default function SidebarMenu({
                             </div>
                           </div>
 
-                          {/* Referral Simulator Block for Fast Verification */}
-                          <div className="border border-dashed border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-3 bg-zinc-50/30 dark:bg-zinc-900/10">
+                          {/* Referral Share & Direct Invite */}
+                          <div className="border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-3 bg-zinc-50/30 dark:bg-zinc-900/10">
                             <span className="block text-[8px] font-mono font-black uppercase text-zinc-400 dark:text-zinc-500 tracking-wider flex items-center gap-1">
-                              <Sparkles className="h-3 w-3 text-amber-500 animate-pulse" />
-                              VERIFY SYSTEM REFERRAL ACCRUAL
+                              <Sparkles className="h-3 w-3 text-amber-500" />
+                              INVITE FRIENDS & EARN REWARDS
                             </span>
-                            <p className="text-[10px] text-zinc-400 font-semibold leading-relaxed">
-                              Simulate a friend registering with your invitation code to test reward point updates instantly!
+                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium leading-relaxed">
+                              Send an invitation to colleagues or students to earn 10 Bato Points for every completed registration.
                             </p>
-                            <form onSubmit={handleSimulateReferral} className="flex gap-2">
+                            
+                            {inviteFeedback && (
+                              <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                                {inviteFeedback}
+                              </div>
+                            )}
+
+                            <form onSubmit={handleSendInvite} className="flex gap-2">
                               <input 
                                 type="email"
                                 required
-                                placeholder="friend@noun.edu.ng"
+                                placeholder="colleague@institution.edu.ng"
                                 value={simEmail}
                                 onChange={(e) => setSimEmail(e.target.value)}
                                 className="flex-grow bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2 text-[10px] outline-none"
                               />
                               <button 
                                 type="submit"
-                                className="px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-950 text-[10px] font-black uppercase tracking-widest border border-zinc-200 font-mono transition-all cursor-pointer"
+                                className="px-3 py-2 rounded-lg bg-zinc-900 hover:bg-black text-white text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
                               >
-                                Simulate
+                                Invite
                               </button>
                             </form>
+
+                            <div className="pt-1">
+                              <a
+                                href={`https://wa.me/?text=${encodeURIComponent(`Join BATO SAM.NG Digital Hub for CAC Registration, Tech Academy & Document Printing: ${getInviteLink()}`)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                              >
+                                <span>Share Invitation on WhatsApp</span>
+                              </a>
+                            </div>
                           </div>
                         </div>
                       </motion.div>

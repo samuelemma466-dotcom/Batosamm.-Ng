@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Allow: /sitemap.xml
+Allow: /llms.txt
 Allow: /#cac
 Allow: /#printing
 Allow: /#academy

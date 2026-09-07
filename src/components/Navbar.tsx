@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { 
   ShieldCheck, Phone, Award, Home, Printer, Briefcase, 
   GraduationCap, FolderOpen, HelpCircle, Clock, User, 
@@ -8,11 +8,10 @@ import BatoLogo from "./BatoLogo";
 import { UserAccount } from "../utils/userSession";
 
 interface NavbarProps {
-  currentTab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile";
-  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile") => void;
+  currentTab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound";
+  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound") => void;
   isAdmin: boolean;
   onLogoutAdmin: () => void;
-  onLogoTripleClick: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
   currentUser: UserAccount | null;
@@ -27,7 +26,6 @@ export default function Navbar({
   onChangeTab, 
   isAdmin, 
   onLogoutAdmin, 
-  onLogoTripleClick, 
   theme, 
   onToggleTheme,
   currentUser,
@@ -36,31 +34,17 @@ export default function Navbar({
   onOpenCommandPalette,
   onOpenNotifications
 }: NavbarProps) {
-  const [clickCount, setClickCount] = useState(0);
-  const [lastClickTime, setLastClickTime] = useState(0);
-
   const handleLogoClick = () => {
-    const currentTime = Date.now();
-    if (currentTime - lastClickTime < 500) {
-      const nextCount = clickCount + 1;
-      setClickCount(nextCount);
-      if (nextCount === 3) {
-        setClickCount(0);
-        onLogoTripleClick();
-      }
-    } else {
-      setClickCount(1);
-    }
-    setLastClickTime(currentTime);
     onChangeTab("home");
   };
 
   const navItems = [
-    { id: "home", label: "Dashboard", icon: <Home className="h-4 w-4" /> },
+    { id: "home", label: "Overview", icon: <Home className="h-4 w-4" /> },
     { id: "printing", label: "Printing", icon: <Printer className="h-4 w-4" /> },
-    { id: "cac", label: "CAC", icon: <Briefcase className="h-4 w-4" /> },
+    { id: "cac", label: "CAC Filing", icon: <Briefcase className="h-4 w-4" /> },
     { id: "academy", label: "Academy", icon: <GraduationCap className="h-4 w-4" /> },
-    { id: "wallet", label: "Wallet", icon: <FolderOpen className="h-4 w-4" /> },
+    { id: "track", label: "Track Order", icon: <Clock className="h-4 w-4" /> },
+    { id: "wallet", label: "Vault", icon: <FolderOpen className="h-4 w-4" /> },
     ...(isAdmin ? [{ id: "dashboard", label: "Admin Vault", icon: <ShieldCheck className="h-4 w-4" /> }] : [])
   ] as const;
 
@@ -91,25 +75,23 @@ export default function Navbar({
             </div>
           </div>
 
-          {/* Desktop Nav Items - Only show if user is logged in */}
-          {currentUser && (
-            <nav className="flex items-center gap-6 lg:gap-8 text-xs font-black uppercase tracking-widest">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => onChangeTab(item.id as any)}
-                  className={`hover:text-black dark:hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 py-2 border-b-2 ${
-                    currentTab === item.id 
-                      ? "text-black dark:text-white border-black dark:border-white" 
-                      : "border-transparent text-zinc-400 dark:text-zinc-500"
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </nav>
-          )}
+          {/* Desktop Nav Items - Available to all visitors */}
+          <nav className="flex items-center gap-4 lg:gap-6 text-xs font-bold uppercase tracking-wider">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => onChangeTab(item.id as any)}
+                className={`hover:text-black dark:hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 py-2 border-b-2 ${
+                  currentTab === item.id 
+                    ? "text-black dark:text-white border-black dark:border-white font-black" 
+                    : "border-transparent text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
 
           {/* Quick Search, Notifications, Action Button & Theme Toggle */}
           <div className="flex items-center gap-3">

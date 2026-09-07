@@ -204,23 +204,30 @@ export function StudentProgressTracker() {
     } catch (e) {
       console.warn("Could not load student module progress from storage:", e);
     }
-    // Default initial progress for demo
-    return {
-      "aivc-1": true,
-      "aivc-2": true,
-      "aivc-3": true,
-      "fswd-1": true,
-      "fswd-2": true,
-      "gdug-1": true,
-      "cbta-1": true,
-    };
+    return {};
   });
 
-  const [studentName, setStudentName] = useState("Samuel Emmanuel");
-  const [studentId, setStudentId] = useState("JVC-STU-2026-8042");
+  const [studentName, setStudentName] = useState(() => {
+    const user = getCurrentUser();
+    return user?.fullName || "Student Learner";
+  });
+  const [studentId, setStudentId] = useState(() => {
+    const user = getCurrentUser();
+    if (user && user.email) {
+      const hashNum = Math.abs(user.email.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0));
+      return `JVC-STU-${hashNum}`;
+    }
+    return "JVC-STU-ENROLLED";
+  });
   const [activeTab, setActiveTab] = useState<"roadmap" | "certifications" | "log">("roadmap");
   const [showCertModal, setShowCertModal] = useState(false);
-  const [certPaid, setCertPaid] = useState<boolean>(true);
+  const [certPaid, setCertPaid] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("jovibe_cert_paid_ai_vibe") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [noticeMessage, setNoticeMessage] = useState("");
 
   useEffect(() => {

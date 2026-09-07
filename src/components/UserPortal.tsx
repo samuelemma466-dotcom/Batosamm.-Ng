@@ -207,12 +207,17 @@ export default function UserPortal() {
     }
 
     if (loginMethod === "email" && emailOrId.includes("@")) {
+      if (!password) {
+        setAuthError("Please enter your account password.");
+        setLoading(false);
+        return;
+      }
       try {
         if (!firebaseAuth) throw new Error("Firebase Auth is not initialized.");
         const userCredential = await signInWithEmailAndPassword(
           firebaseAuth, 
           emailOrId.trim(), 
-          password || "BatoSamMaster2024!"
+          password
         );
 
         const loggedIn = loginUser(emailOrId.trim(), password);

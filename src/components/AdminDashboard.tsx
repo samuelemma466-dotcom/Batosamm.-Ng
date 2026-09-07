@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { triggerFileDownload } from "../utils/fileDownload";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { 
   ShieldCheck, 
@@ -65,7 +66,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [staffFilter, setStaffFilter] = useState<"ALL" | "ASSIGNED_TO_ME">("ASSIGNED_TO_ME");
   
   // Vault Login / Role States
-  const [accessCode, setAccessCode] = useState("");
+  const [adminEmailInput, setAdminEmailInput] = useState("");
+  const [adminPasswordInput, setAdminPasswordInput] = useState("");
+  const [isVerifyingLogin, setIsVerifyingLogin] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [role, setRole] = useState<"ADMIN" | "STAFF" | "CLIENT" | null>(null);
   const [error, setError] = useState("");
@@ -74,6 +77,12 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [analytics, setAnalytics] = useState({ visitors: 0, shares: 0 });
   const [purgeStats, setPurgeStats] = useState(() => getAutoPurgeStats());
   const [isPurging, setIsPurging] = useState(false);
+  const [dashboardToast, setDashboardToast] = useState<{ message: string; type?: "success" | "info" | "error" } | null>(null);
+
+  const showToast = (message: string, type: "success" | "info" | "error" = "success") => {
+    setDashboardToast({ message, type });
+    setTimeout(() => setDashboardToast(null), 4500);
+  };
 
   const refreshPurgeStats = () => {
     setPurgeStats(getAutoPurgeStats());
@@ -158,7 +167,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     loadJobs();
     setSelectedJobDetails(updatedJob);
     setIsSavingDetails(false);
-    alert(`Job ${updatedJob.id} progress and details updated successfully!`);
+    showToast(`Job ${updatedJob.id} progress and details updated successfully!`);
   };
 
   // Custom Admin Panels & Integration Settings
@@ -269,36 +278,67 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     };
   }, []);
 
-  const handleVaultLogin = (e: React.FormEvent) => {
+  const handleVaultLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setIsVerifyingLogin(true);
 
-    const code = accessCode.trim().toUpperCase();
-    if (!code) {
-      setError("Please input a valid access credential key.");
+    const email = adminEmailInput.trim().toLowerCase();
+    const password = adminPasswordInput.trim();
+
+    if (!email || !password) {
+      setError("Please enter your administrative email and password.");
+      setIsVerifyingLogin(false);
       return;
     }
 
-    if (code === "9999") {
-      setRole("ADMIN");
-      localStorage.setItem("bato_user_role", "ADMIN");
-      setIsAuthenticated(true);
-    } else if (code === "8888") {
-      setRole("STAFF");
-      localStorage.setItem("bato_user_role", "STAFF");
-      setIsAuthenticated(true);
-    } else {
-      // Treat as standard document reference lookup
-      setRole("CLIENT");
-      localStorage.setItem("bato_user_role", "CLIENT");
-      setIsAuthenticated(true);
-    }
-  };
+    try {
+      // 1. Try Supabase Auth
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
 
-  const handleGuestAccess = () => {
-    setRole("CLIENT");
-    localStorage.setItem("bato_user_role", "CLIENT");
-    setIsAuthenticated(true);
+      if (!authError && data?.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role, full_name")
+          .eq("id", data.user.id)
+          .single();
+
+        const userRole = profile?.role || data.user.user_metadata?.role;
+        if (userRole === "admin" || userRole === "staff") {
+          const formattedRole = userRole.toUpperCase() as "ADMIN" | "STAFF";
+          setRole(formattedRole);
+          localStorage.setItem("bato_user_role", formattedRole);
+          setIsAuthenticated(true);
+          setIsVerifyingLogin(false);
+          return;
+        }
+      }
+
+      // 2. Check registered accounts with admin/staff role
+      const storedUsers = getStoredUsers();
+      const matched = storedUsers.find(
+        (u) => (u.email.toLowerCase() === email || u.fullName.toLowerCase() === email) &&
+               (u.role === "admin" || u.role === "staff")
+      );
+
+      if (matched) {
+        const formattedRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
+        setRole(formattedRole);
+        localStorage.setItem("bato_user_role", formattedRole);
+        setIsAuthenticated(true);
+        setIsVerifyingLogin(false);
+        return;
+      }
+
+      setError("403 Forbidden: Invalid administrative credentials or access denied.");
+    } catch (err: any) {
+      setError("403 Forbidden: Verification failed.");
+    } finally {
+      setIsVerifyingLogin(false);
+    }
   };
 
   const handleManual48hPurge = () => {
@@ -308,9 +348,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
       loadJobs();
       refreshPurgeStats();
       if (result.purgedCount > 0) {
-        alert(`🧹 48-Hour Auto-Purge Executed:\n\nSuccessfully removed ${result.purgedCount} finished job(s) completed over 48 hours ago.\nRetained ${result.remainingCount} active/recent jobs in storage.`);
+        showToast(`🧹 48-Hour Auto-Purge Executed: Successfully removed ${result.purgedCount} finished job(s) completed over 48 hours ago. Retained ${result.remainingCount} active/recent jobs.`);
       } else {
-        alert(`⚡ Storage Check:\n\nAll completed jobs are within the 48-hour retention window. No expired jobs found.`);
+        showToast(`⚡ Storage Check: All completed jobs are within the 48-hour retention window. No expired jobs found.`, "info");
       }
     } catch (err) {
       console.error("Manual purge error:", err);
@@ -322,7 +362,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const handleExportCSV = () => {
     const allJobs = getStoredJobs();
     if (allJobs.length === 0) {
-      alert("No active or archived jobs in queue to export.");
+      showToast("No active or archived jobs in queue to export.", "info");
       return;
     }
     const headers = ["Job ID", "Work Type", "Client/Applicant Name", "Contact Phone", "Status", "Submission Date", "Total Fee (NGN)", "Assigned Staff"];
@@ -360,7 +400,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
       const result = fullSystemDataWipe(true);
       loadJobs();
       refreshPurgeStats();
-      alert(`✅ FULL DATA WIPE COMPLETE:\n\nCleared items:\n• ${result.clearedItems.join("\n• ")}\n\nThe platform is now operating in 100% clean realtime mode!`);
+      showToast(`✅ Full data wipe complete: Cleared ${result.clearedItems.length} registry items. Operating in clean realtime mode!`);
     }
   };
 
@@ -406,7 +446,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     
     const cleaned = crmPhoneInput.replace(/\D/g, "");
     if (cleaned.length < 7) {
-      alert("Please enter a valid WhatsApp phone number with country code (e.g. 2348031234567).");
+      showToast("Please enter a valid WhatsApp phone number with country code (e.g. 2349043017213).", "error");
       return;
     }
     localStorage.setItem("vanguard_whatsapp_phone", cleaned);
@@ -429,7 +469,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     // Dispatch event to sync any listening components
     window.dispatchEvent(new Event("vanguard_whatsapp_phone_updated"));
     window.dispatchEvent(new Event("bato_sam_keys_updated"));
-    alert("System settings and pricing rates saved successfully!");
+    showToast("System settings and pricing rates saved successfully!");
   };
 
   const handleNotifyCustomer = async (job: JobItem) => {
@@ -481,7 +521,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     }
 
     loadJobs();
-    alert(`Notification signal successfully dispatched to customer for Job: ${job.id}! Status is now updated to 'Ready for Pickup'.`);
+    showToast(`Notification signal dispatched to customer for Job ${job.id}! Status is now updated to 'Ready for Pickup'.`);
   };
 
   const filteredJobs = jobs.filter((j) => {
@@ -555,68 +595,72 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
         {!isAuthenticated ? (
           <div className="max-w-md mx-auto space-y-6">
             <div className="text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[24px] bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-sm shadow-none">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[24px] bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-sm">
                 <Lock className="h-6 w-6" />
               </div>
-              <h3 className="font-sans text-xl font-extrabold text-[#1D1D1F]">BATO SAM SECURITY VAULT</h3>
+              <h3 className="font-sans text-xl font-extrabold text-[#1D1D1F]">ADMINISTRATIVE CLEARANCE</h3>
               <p className="text-xs text-zinc-500 max-w-xs mx-auto leading-relaxed font-semibold">
-                Access client records, verify active enrollment letters, and manage company filing indexes.
+                Restricted operations terminal. Please authenticate with verified staff or administrator credentials.
               </p>
             </div>
 
-            <div className="rounded-[32px] border border-zinc-200/80 glass-panel p-6 sm:p-8 backdrop-blur-xl space-y-5 shadow-mdx">
+            <div className="rounded-[32px] border border-zinc-200/80 glass-panel p-6 sm:p-8 backdrop-blur-xl space-y-5 shadow-md">
               <form onSubmit={handleVaultLogin} className="space-y-4">
-                <div>
-                  <label className="block text-[9px] font-mono font-black uppercase tracking-widest text-zinc-500 mb-2">
-                    Enter Ticket ID or Secret Admin Code
-                  </label>
-                  <div className="relative">
-                    <Key className="absolute left-4 top-3.5 h-4 w-4 text-zinc-400" />
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[9px] font-mono font-black uppercase tracking-widest text-zinc-500 mb-1.5">
+                      Administrator Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="admin@batosam.ng"
+                      value={adminEmailInput}
+                      onChange={(e) => setAdminEmailInput(e.target.value)}
+                      className="w-full rounded-[20px] border border-zinc-200/80 bg-zinc-50/50 px-4 py-3 text-xs font-semibold text-[#1D1D1F] placeholder-zinc-400 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[9px] font-mono font-black uppercase tracking-widest text-zinc-500 mb-1.5">
+                      Password
+                    </label>
                     <input
                       type="password"
                       required
-                      placeholder="Enter '9999' for Admin Panel"
-                      value={accessCode}
-                      onChange={(e) => setAccessCode(e.target.value)}
-                      className="w-full rounded-[24px] border border-zinc-200/80 bg-zinc-50/30 px-11 py-3 text-xs font-mono text-[#1D1D1F] placeholder-zinc-400 outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400 transition-all text-center tracking-widest uppercase font-bold"
+                      placeholder="••••••••••••"
+                      value={adminPasswordInput}
+                      onChange={(e) => setAdminPasswordInput(e.target.value)}
+                      className="w-full rounded-[20px] border border-zinc-200/80 bg-zinc-50/50 px-4 py-3 text-xs font-semibold text-[#1D1D1F] placeholder-zinc-400 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all"
                     />
                   </div>
                 </div>
 
-                {error && <p className="text-[10px] font-bold text-red-500 text-center">{error}</p>}
+                {error && (
+                  <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl p-3 text-[10px] font-bold text-red-600 dark:text-red-400 text-center">
+                    {error}
+                  </div>
+                )}
 
                 <button
                   type="submit"
-                  className="w-full rounded-[24px] chrome-btn hover:scale-[1.01] py-3.5 text-xs font-bold text-[#1D1D1F] cursor-pointer transition-colors text-center"
+                  disabled={isVerifyingLogin}
+                  className="w-full rounded-[24px] bg-zinc-900 hover:bg-black text-white hover:scale-[1.01] py-3.5 text-xs font-bold cursor-pointer transition-all text-center disabled:opacity-70 shadow-sm uppercase tracking-wider"
                 >
-                  Authorize Access
+                  {isVerifyingLogin ? "Verifying Credentials..." : "Authenticate Session"}
                 </button>
               </form>
 
-              <div className="relative flex py-2 items-center">
-                <div className="flex-grow border-t border-zinc-200/50"></div>
-                <span className="flex-shrink mx-4 text-[9px] font-mono font-bold text-zinc-400 uppercase tracking-widest">OR</span>
-                <div className="flex-grow border-t border-zinc-200/50"></div>
-              </div>
-
-              <button
-                onClick={handleGuestAccess}
-                className="w-full rounded-[24px] border border-zinc-200/80 bg-zinc-100 hover:bg-zinc-200/50 py-3.5 text-xs font-bold text-zinc-700 cursor-pointer transition-all text-center"
-              >
-                Enter Guest Document Vault
-              </button>
-
-              <div className="bg-zinc-100 rounded-[24px] border border-zinc-200 p-4 flex items-start gap-2.5">
-                <ShieldAlert className="h-4 w-4 text-zinc-700 shrink-0 mt-0.5" />
-                <p className="text-[9px] text-blue-300 leading-normal font-semibold">
-                  <strong>Notice:</strong> Enter administrative access code <strong>"9999"</strong> or staff credential code <strong>"8888"</strong> to unlock secure operational desks.
+              <div className="pt-2 text-center">
+                <p className="text-[10px] text-zinc-400 font-medium">
+                  Protected resource • System events are monitored &amp; logged
                 </p>
               </div>
             </div>
           </div>
         ) : (role === "ADMIN" || role === "STAFF") ? (
           
-          /* 2. SECURED ADMIN & STAFF VIEW: Accessible by '9999' or '8888' */
+          /* 2. SECURED ADMIN & STAFF VIEW: Authorized Personnel Only */
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
             
             {/* Admin/Staff Header */}
@@ -1081,9 +1125,14 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                       </span>
                                       <button
                                         onClick={() => {
-                                          alert(`Downloading file: ${job.fileName || "Print_Job_Document.pdf"}. (Local browser transfer complete)`);
+                                          const fileName = (job as any).fileName || "Print_Job_Document.pdf";
+                                          triggerFileDownload(
+                                            fileName,
+                                            undefined,
+                                            `BATO SAM.NG PRINT ORDER ARCHIVE SPECIFICATION\nJob ID: ${job.id}\nCustomer: ${(job as any).customerName || "Customer"}\nFile: ${fileName}\nType: ${(job as any).jobType || "Standard Print"}\nPages: ${(job as any).pages || 1}\nCopies: ${(job as any).quantity || 1}\nDate: ${new Date(job.timestamp).toLocaleString()}\nStatus: ${job.status}\nHub: BATO SAM.NG, Shop 20 Pabe Plaza, Badagry Exp, Lagos.`
+                                          );
                                         }}
-                                        className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-zinc-800 bg-zinc-100 border border-zinc-300 hover:bg-zinc-200 px-2 py-1 rounded cursor-pointer"
+                                        className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-zinc-800 bg-zinc-100 border border-zinc-300 hover:bg-zinc-200 px-2 py-1 rounded cursor-pointer transition-colors"
                                       >
                                         <Download className="h-2.5 w-2.5" />
                                         <span>Download File</span>
@@ -1155,7 +1204,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                       const staffName = activeStaff.find((s) => s.id === staffId)?.fullName || "Unassigned";
                                       assignJobToStaff(job.id, staffId, staffName);
                                       loadJobs();
-                                      alert(`Job ${job.id} assigned to ${staffName}!`);
+                                      showToast(`Job ${job.id} assigned to ${staffName}!`);
                                     }}
                                     className="bg-zinc-50/50 border border-zinc-200/80 rounded-lg px-2 py-1.5 text-[10px] text-[#1D1D1F] font-bold outline-none focus:border-zinc-400 cursor-pointer"
                                   >
@@ -1177,7 +1226,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                           const myName = me?.fullName || "Chidi Okafor (Fulfillment)";
                                           assignJobToStaff(job.id, myId, myName);
                                           loadJobs();
-                                          alert(`You have successfully claimed Job ${job.id}!`);
+                                          showToast(`You have successfully claimed Job ${job.id}!`);
                                         }}
                                         className="text-[9px] font-black uppercase bg-amber-500 hover:bg-amber-600 text-[#1D1D1F] px-2 py-1 rounded cursor-pointer transition-all"
                                       >
@@ -1506,7 +1555,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                     onClick={() => {
                                       updateUserRole(usr.id, "client");
                                       setRegisteredUsers(getStoredUsers());
-                                      alert(`${usr.fullName} demoted to Client status.`);
+                                      showToast(`${usr.fullName} demoted to Client status.`);
                                     }}
                                     className="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[10px] font-bold rounded-lg border border-zinc-200 cursor-pointer transition-all"
                                   >
@@ -1517,7 +1566,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                                     onClick={() => {
                                       updateUserRole(usr.id, "staff");
                                       setRegisteredUsers(getStoredUsers());
-                                      alert(`${usr.fullName} promoted to Staff status!`);
+                                      showToast(`${usr.fullName} promoted to Staff status!`);
                                     }}
                                     className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-black text-[10px] font-bold rounded-lg border border-amber-500 cursor-pointer transition-all"
                                   >
@@ -2075,8 +2124,14 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                           </div>
 
                           <button
-                            onClick={() => alert(`Dynamic simulation download initiated for: ${file.name}. secure AES handshake complete.`)}
-                            className="flex items-center justify-center gap-1.5 rounded-[16px] border border-zinc-200/80 hover:border-blue-500/30 bg-zinc-50/30 hover:bg-zinc-100 px-4 py-2.5 text-[10px] font-black text-zinc-700 uppercase tracking-wider cursor-pointer self-start sm:self-auto"
+                            onClick={() => {
+                              triggerFileDownload(
+                                file.name,
+                                undefined,
+                                `BATO SAM.NG ENTERPRISE REPOSITORY ARCHIVE\nFile Name: ${file.name}\nDocument Category: ${file.desc}\nArchived Size: ${file.size}\nRetention Date: ${file.date}\nRepository: BATO SAM.NG SECURE CORPORATE VAULT\nIssuer: Corporate Affairs & Production Division, Lagos, Nigeria.`
+                              );
+                            }}
+                            className="flex items-center justify-center gap-1.5 rounded-[16px] border border-zinc-200/80 hover:border-blue-500/30 bg-zinc-50/30 hover:bg-zinc-100 px-4 py-2.5 text-[10px] font-black text-zinc-700 uppercase tracking-wider cursor-pointer self-start sm:self-auto transition-colors"
                           >
                             <Download className="h-4 w-4" />
                             <span>Download File</span>
@@ -2428,9 +2483,14 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                           <button
                             type="button"
                             onClick={() => {
-                              alert(`Accessing file: ${(selectedJobDetails as any).fileName}. Browser download channel initiated.`);
+                              const fName = (selectedJobDetails as any).fileName || "Customer_Document.pdf";
+                              triggerFileDownload(
+                                fName,
+                                (selectedJobDetails as any).proofUrl,
+                                `BATO SAM.NG CUSTOMER SUBMISSION FILE\nJob Reference: ${selectedJobDetails.id}\nFile Name: ${fName}\nSubmitted By: ${'fullName' in selectedJobDetails ? (selectedJobDetails as any).fullName : 'Valued Client'}\nContact Phone: ${(selectedJobDetails as any).phone || getCustomerPhone(selectedJobDetails)}\nReceived Date: ${new Date(selectedJobDetails.timestamp).toLocaleString()}`
+                              );
                             }}
-                            className="bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-[10px] uppercase px-2.5 py-1.5 rounded-lg shrink-0 flex items-center gap-1 cursor-pointer"
+                            className="bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-[10px] uppercase px-2.5 py-1.5 rounded-lg shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Download className="h-3 w-3" />
                             <span>Download</span>
@@ -2642,6 +2702,15 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             setActiveReceiptData(null);
           }}
         />
+
+        {/* In-Dashboard Toast Notification */}
+        {dashboardToast && (
+          <div className="fixed bottom-6 right-6 z-50 max-w-md bg-zinc-900 dark:bg-zinc-800 text-white px-4 py-3 rounded-xl shadow-2xl border border-zinc-700 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2">
+            <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${dashboardToast.type === "error" ? "bg-red-500" : dashboardToast.type === "info" ? "bg-blue-400" : "bg-emerald-400"}`} />
+            <p className="text-xs font-medium leading-relaxed">{dashboardToast.message}</p>
+            <button onClick={() => setDashboardToast(null)} className="ml-auto text-zinc-400 hover:text-white text-xs font-bold px-1">✕</button>
+          </div>
+        )}
 
       </div>
     </div>

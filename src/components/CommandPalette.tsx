@@ -19,6 +19,7 @@ interface CommandPaletteProps {
   onOpenProof?: () => void;
   onOpenPrepress?: () => void;
   onOpenSignOff?: () => void;
+  onOpenLegal?: (tab: "terms" | "privacy") => void;
 }
 
 export default function CommandPalette({
@@ -32,7 +33,8 @@ export default function CommandPalette({
   onOpenVerification,
   onOpenProof,
   onOpenPrepress,
-  onOpenSignOff
+  onOpenSignOff,
+  onOpenLegal
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [recentJobs, setRecentJobs] = useState<JobItem[]>([]);
@@ -76,12 +78,17 @@ export default function CommandPalette({
     { id: "cac", label: "CAC Corporate Registrations", icon: <Briefcase className="w-4 h-4 text-cyan-500" />, section: "Navigation", type: "nav" },
     { id: "academy", label: "Jovibe Tech Academy", icon: <GraduationCap className="w-4 h-4 text-purple-500" />, section: "Navigation", type: "nav" },
     { id: "wallet", label: "Digital Document Wallet", icon: <FolderOpen className="w-4 h-4 text-amber-500" />, section: "Features", type: "nav" },
+    { id: "branding", label: "AI Brand Identity & Name Generator", icon: <Sparkles className="w-4 h-4 text-pink-500" />, section: "Features", type: "nav" },
     { id: "track", label: "Track Active Order Status", icon: <Zap className="w-4 h-4 text-emerald-500" />, section: "Features", type: "nav" },
     { id: "invoice_tool", label: "Tax Invoice & Quotation Studio", icon: <FileText className="w-4 h-4 text-amber-500" />, section: "Enterprise Tool", type: "action", action: onOpenInvoice },
     { id: "proof_tool", label: "3D Print Proof & Texture Simulator", icon: <Sparkles className="w-4 h-4 text-blue-500" />, section: "Enterprise Tool", type: "action", action: onOpenProof },
     { id: "verify_tool", label: "Digital Certificate & Authenticator", icon: <ShieldCheck className="w-4 h-4 text-emerald-500" />, section: "Enterprise Tool", type: "action", action: onOpenVerification },
     { id: "prepress_tool", label: "Prepress Caliper & Sheet Yield Studio", icon: <Calculator className="w-4 h-4 text-indigo-500" />, section: "Enterprise Tool", type: "action", action: onOpenPrepress },
     { id: "signoff_tool", label: "Client Proof Sign-Off & E-Signature Pad", icon: <CheckCircle2 className="w-4 h-4 text-purple-500" />, section: "Enterprise Tool", type: "action", action: onOpenSignOff },
+    ...(onOpenLegal ? [
+      { id: "terms_tool", label: "Terms & Conditions of Service", icon: <FileText className="w-4 h-4 text-zinc-400" />, section: "Legal & Compliance", type: "action", action: () => onOpenLegal("terms") },
+      { id: "privacy_tool", label: "Privacy Policy & NDPR Compliance", icon: <ShieldCheck className="w-4 h-4 text-emerald-500" />, section: "Legal & Compliance", type: "action", action: () => onOpenLegal("privacy") }
+    ] : [])
   ];
 
   const filteredNav = quickNav.filter(item => 

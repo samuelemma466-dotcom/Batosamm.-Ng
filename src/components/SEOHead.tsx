@@ -22,10 +22,18 @@ export default function SEOHead({ currentTab }: SEOHeadProps) {
       title = "Jovibe Code Tech Academy — 100% Free Tuition Tech Courses | BATOSAM.NG";
       description = "Join Jovibe Code Tech Academy at BATO SAM.NG. Free tuition courses in AI Vibe Coding, Fullstack Web Dev, UI/UX Design, CBT Prep, and Mobile App Engineering.";
       canonicalUrl = "https://batosam.ng/#academy";
+    } else if (currentTab === "branding") {
+      title = "AI Brand Identity & Name Generator Studio — BATO SAM.NG";
+      description = "Generate available CAC corporate names, brand identity palettes, slogans, and live letterhead mockups with BATO SAM.NG AI Studio.";
+      canonicalUrl = "https://batosam.ng/#branding";
     } else if (currentTab === "track") {
       title = "Order & Job Tracking Terminal — BATO SAM.NG";
       description = "Track your active CAC business filing status, printing order spooler, or student admission dossier in real time at BATO SAM.NG.";
       canonicalUrl = "https://batosam.ng/#track";
+    } else if (currentTab === "notfound") {
+      title = "Page Not Found (404) — BATO SAM.NG";
+      description = "The requested digital service or page could not be located on Bato Sam Digital Hub.";
+      canonicalUrl = "https://batosam.ng/";
     }
 
     // 1. Update Document Title

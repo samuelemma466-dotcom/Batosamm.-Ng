@@ -84,7 +84,7 @@ export default function KnowledgeBaseStudio() {
   const handleSaveArticle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingArticle?.title || !editingArticle?.content) {
-      alert("Title and Content are required.");
+      setStatusMessage({ type: "error", text: "Title and Content are required to save an article." });
       return;
     }
 
@@ -116,7 +116,7 @@ export default function KnowledgeBaseStudio() {
   const handleIngestDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ingestTitle || !ingestRawText) {
-      alert("Please provide a Title and Raw Text / SOP content.");
+      setStatusMessage({ type: "error", text: "Please provide a Title and Raw Text / SOP content for ingestion." });
       return;
     }
 

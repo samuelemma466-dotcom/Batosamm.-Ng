@@ -1,6 +1,6 @@
 {
-  "name": "Bato Sam Digital Hub",
-  "description": "A premium, high-end corporate portal for Bato Sam Digital Hub (BATO SAM. NG), offering AI-assisted Corporate Affairs (CAC) registration, digital printing solutions, tech training academy, and tracking pipeline.",
+  "name": "BATO SAM.NG — Digital Excellence",
+  "description": "Official digital hub for BATO SAM.NG in Lagos, Nigeria. Providing AI-assisted CAC registration, 100% tuition-free Jovibe Code Tech Academy, and high-speed digital printing.",
   "requestFramePermissions": [
     "microphone"
   ],

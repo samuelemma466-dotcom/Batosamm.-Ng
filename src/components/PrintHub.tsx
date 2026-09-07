@@ -1117,7 +1117,8 @@ export default function PrintHub() {
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(conversionTextOutput);
-                      alert("Content copied to clipboard!");
+                      setShareNotification("Content copied to clipboard!");
+                      setTimeout(() => setShareNotification(""), 3000);
                     }}
                     className="text-[9px] font-extrabold text-slate-400 hover:text-white uppercase cursor-pointer"
                   >
@@ -1936,7 +1937,8 @@ export default function PrintHub() {
                                   type="button"
                                   onClick={() => {
                                     setTypingTextContent(typingPolishedOutput);
-                                    alert("Pristine copy has replaced your live workspace text!");
+                                    setShareNotification("Pristine copy has replaced your live workspace text!");
+                                    setTimeout(() => setShareNotification(""), 3500);
                                   }}
                                   className="text-blue-600 hover:text-blue-700"
                                 >

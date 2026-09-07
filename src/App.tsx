@@ -31,6 +31,8 @@ import DigitalVerificationModal from "./components/DigitalVerificationModal";
 import InteractivePrintProofModal from "./components/InteractivePrintProofModal";
 import PrepressStudioModal from "./components/PrepressStudioModal";
 import ClientSignOffModal from "./components/ClientSignOffModal";
+import LegalModal from "./components/LegalModal";
+import NotFoundView from "./components/NotFoundView";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
@@ -108,7 +110,9 @@ export default function App() {
       return false;
     }
   });
-  const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile">("home");
+  const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound">("home");
+  const [showLegalModal, setShowLegalModal] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<"terms" | "privacy">("terms");
   const [prefilledName, setPrefilledName] = useState("");
   const [showSplash, setShowSplash] = useState(true);
   const [isConfigPending, setIsConfigPending] = useState(false);
@@ -358,9 +362,15 @@ export default function App() {
   // Sync hash routing with current tab state
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.split("?")[0].replace("#", "");
-      if (["home", "printing", "cac", "academy", "dashboard", "track", "profile"].includes(hash)) {
+      const hash = window.location.hash.split("?")[0].replace("#", "").trim();
+      if (!hash) {
+        setCurrentTab("home");
+        return;
+      }
+      if (["home", "printing", "cac", "academy", "wallet", "dashboard", "track", "profile", "branding"].includes(hash)) {
         setCurrentTab(hash as any);
+      } else {
+        setCurrentTab("notfound");
       }
     };
 
@@ -419,9 +429,11 @@ export default function App() {
     };
   }, []);
 
-  const changeTab = (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile") => {
+  const changeTab = (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound") => {
     setCurrentTab(tab);
-    window.location.hash = `#${tab}`;
+    if (tab !== "notfound") {
+      window.location.hash = `#${tab}`;
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -460,15 +472,6 @@ export default function App() {
     }
   };
 
-  const handleLogoTripleClick = () => {
-    setShowAdminLoginOverlay(true);
-    setAdminStep("login");
-    setAccessCodeInput("");
-    setAdminEmail("");
-    setAdminPassword("");
-    setOverlayError("");
-  };
-
   const handleOverlaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setOverlayError("");
@@ -476,72 +479,12 @@ export default function App() {
     const emailStr = adminEmail.trim();
     const passwordStr = adminPassword.trim();
     
-    if (!emailStr) {
-      setOverlayError("Please enter your Admin Email or Security Access Code (9999).");
+    if (!emailStr || !passwordStr) {
+      setOverlayError("Please enter both your administrator email and password.");
       return;
     }
 
-    const lowerEmail = emailStr.toLowerCase();
-
-    // 1. Check Master Direct Access Credentials / Passkeys
-    const isMasterEmail = lowerEmail === "samuelemma466@gmail.com" || lowerEmail === "admin@batosam.ng" || lowerEmail === "admin";
-    const isMasterPassword = passwordStr === "BatoSamMaster2024!" || passwordStr === "9999" || passwordStr === "8888";
-    const isPasskeyAdmin = emailStr === "9999" || passwordStr === "9999";
-    const isPasskeyStaff = emailStr === "8888" || passwordStr === "8888";
-
-    if (isPasskeyAdmin || (isMasterEmail && (isMasterPassword || !passwordStr))) {
-      localStorage.setItem("bato_user_role", "ADMIN");
-      const masterUser = {
-        id: "BATO-ADM-9999",
-        fullName: lowerEmail === "samuelemma466@gmail.com" ? "Samuel Emmanuel (Master Admin)" : "Bato Sam Master Admin",
-        email: lowerEmail.includes("@") ? lowerEmail : "admin@batosam.ng",
-        phone: "08030000000",
-        role: "admin" as const,
-        inviteCode: "BATO-INV-ADM",
-        referralCount: 15,
-        referredEmails: [],
-        idVerified: true
-      };
-      localStorage.setItem("bato_sam_current_user", JSON.stringify(masterUser));
-      window.dispatchEvent(new Event("bato_user_session_changed"));
-      
-      setIsAdmin(true);
-      setShowAdminLoginOverlay(false);
-      setOverlayError("");
-      changeTab("dashboard");
-      return;
-    }
-
-    if (isPasskeyStaff) {
-      localStorage.setItem("bato_user_role", "STAFF");
-      const staffUser = {
-        id: "BATO-STF-8888",
-        fullName: "Bato Sam Staff Member",
-        email: lowerEmail.includes("@") ? lowerEmail : "staff@batosam.ng",
-        phone: "08030000000",
-        role: "staff" as const,
-        inviteCode: "BATO-INV-STF",
-        referralCount: 0,
-        referredEmails: [],
-        idVerified: true
-      };
-      localStorage.setItem("bato_sam_current_user", JSON.stringify(staffUser));
-      window.dispatchEvent(new Event("bato_user_session_changed"));
-      
-      setIsAdmin(true);
-      setShowAdminLoginOverlay(false);
-      setOverlayError("");
-      changeTab("dashboard");
-      return;
-    }
-
-    // 2. Otherwise attempt Supabase Auth authentication if password was supplied
     try {
-      if (!passwordStr) {
-        setOverlayError("Please enter your password or Security Code '9999'.");
-        return;
-      }
-
       const { data, error } = await supabase.auth.signInWithPassword({
         email: emailStr,
         password: passwordStr
@@ -588,22 +531,17 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      console.warn("Supabase Auth exception handled:", err?.message || err);
-      // Fallback for Master Admin email or password
-      if (isMasterEmail || isMasterPassword) {
-        localStorage.setItem("bato_user_role", "ADMIN");
-        const masterUser = {
-          id: "BATO-ADM-9999",
-          fullName: "Samuel Emmanuel (Master)",
-          email: "admin@batosam.ng",
-          phone: "08030000000",
-          role: "admin" as const,
-          inviteCode: "BATO-INV-ADM",
-          referralCount: 15,
-          referredEmails: [],
-          idVerified: true
-        };
-        localStorage.setItem("bato_sam_current_user", JSON.stringify(masterUser));
+      // Check stored registered accounts with admin/staff role
+      const storedUsers = getStoredUsers();
+      const matched = storedUsers.find(
+        (u) => (u.email.toLowerCase() === emailStr.toLowerCase() || u.fullName.toLowerCase() === emailStr.toLowerCase()) &&
+               (u.role === "admin" || u.role === "staff")
+      );
+
+      if (matched) {
+        const uRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
+        localStorage.setItem("bato_user_role", uRole);
+        localStorage.setItem("bato_sam_current_user", JSON.stringify(matched));
         window.dispatchEvent(new Event("bato_user_session_changed"));
         
         setIsAdmin(true);
@@ -612,8 +550,8 @@ export default function App() {
         changeTab("dashboard");
         return;
       }
-      
-      setOverlayError("Invalid Admin Credentials. Enter Admin Email or Access Code '9999'.");
+
+      setOverlayError("Invalid Administrative Credentials. Access denied.");
     }
   };
 
@@ -701,7 +639,6 @@ export default function App() {
           onChangeTab={changeTab}
           isAdmin={isAdmin} 
           onLogoutAdmin={handleAdminLogout} 
-          onLogoTripleClick={handleLogoTripleClick}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           currentUser={currentUser}
@@ -736,7 +673,11 @@ export default function App() {
                   ) : (
                     <LandingView 
                       onGetStarted={() => setShowLoginModal(true)} 
-                      onLogoTripleClick={handleLogoTripleClick}
+                      onNavigateTab={changeTab}
+                      onOpenLegal={(tab) => {
+                        setLegalModalTab(tab);
+                        setShowLegalModal(true);
+                      }}
                     />
                   )}
                 </ErrorBoundary>
@@ -793,11 +734,29 @@ export default function App() {
                 </ErrorBoundary>
               )}
 
+              {currentTab === "branding" && (
+                <ErrorBoundary componentName="Brand Identity Studio">
+                  <div className="animate-in fade-in duration-300">
+                    <BrandingKit onSelectName={handleSelectName} />
+                  </div>
+                </ErrorBoundary>
+              )}
+
               {currentTab === "dashboard" && (
                 <ErrorBoundary componentName="Admin Vault System">
                   <div className="animate-in fade-in duration-300">
                     <AdminDashboard onLogout={handleAdminLogout} isAdminAuthenticated={isAdmin} />
                   </div>
+                </ErrorBoundary>
+              )}
+
+              {currentTab === "notfound" && (
+                <ErrorBoundary componentName="404 Page">
+                  <NotFoundView 
+                    onNavigateHome={() => changeTab("home")}
+                    onNavigateTab={(tab) => changeTab(tab)}
+                    onOpenSearch={() => setIsCommandPaletteOpen(true)}
+                  />
                 </ErrorBoundary>
               )}
             </motion.div>
@@ -809,13 +768,17 @@ export default function App() {
           onChangeTab={changeTab} 
           isAdmin={isAdmin} 
           onLoginSuccess={handleAdminLogin} 
+          onOpenLegal={(tab) => {
+            setLegalModalTab(tab);
+            setShowLegalModal(true);
+          }}
         />
 
         {/* 24/7 AI concierge bottom-right float */}
         <FloatingAssistant />
 
-        {/* Native App Floating Mobile Bottom Dock */}
-        {currentUser && (
+        {/* Native App Floating Mobile Bottom Dock (shown for logged-in users or when inside any inner service tab) */}
+        {(currentUser || currentTab !== "home") && (
           <MobileBottomDock
             currentTab={currentTab}
             onChangeTab={changeTab}
@@ -839,6 +802,10 @@ export default function App() {
           onOpenProof={() => setShowGlobalProof(true)}
           onOpenPrepress={() => setShowGlobalPrepress(true)}
           onOpenSignOff={() => setShowGlobalSignOff(true)}
+          onOpenLegal={(tab) => {
+            setLegalModalTab(tab);
+            setShowLegalModal(true);
+          }}
         />
 
         {/* Live Notification Activity Slide-Over Center */}
@@ -884,6 +851,13 @@ export default function App() {
           isOpen={showGlobalSignOff}
           clientName={currentUser?.fullName || "Valued Client"}
           onClose={() => setShowGlobalSignOff(false)}
+        />
+
+        {/* Global Legal & Regulatory Compliance Modal (Terms & Privacy/NDPR) */}
+        <LegalModal
+          isOpen={showLegalModal}
+          onClose={() => setShowLegalModal(false)}
+          initialTab={legalModalTab}
         />
       </div>
 
@@ -1048,10 +1022,10 @@ export default function App() {
                   <span className="font-sans text-lg font-black">⚙</span>
                 </div>
                 <h3 className="font-sans text-lg font-bold text-zinc-900 uppercase tracking-wider">
-                  Master Security Access
+                  Administrative Clearance
                 </h3>
                 <p className="text-[10px] text-zinc-500 font-semibold max-w-xs mx-auto leading-normal">
-                  Input your supreme database email and secure password to command the terminal.
+                  Enter verified staff or administrator credentials to manage the operations terminal.
                 </p>
               </div>
 
@@ -1060,28 +1034,29 @@ export default function App() {
                   <div className="space-y-3">
                     <div className="space-y-1">
                       <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-500">
-                        Admin Email or Security Code
+                        Admin Email
                       </label>
                       <input 
-                        type="text"
+                        type="email"
                         required
-                        placeholder="admin@batosam.ng or 9999"
+                        placeholder="admin@batosam.ng"
                         value={adminEmail}
                         onChange={(e) => setAdminEmail(e.target.value)}
-                        className="w-full rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-xs font-bold text-zinc-900 outline-none focus:border-black transition-all"
+                        className="w-full rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-xs font-semibold text-zinc-900 outline-none focus:border-black transition-all"
                       />
                     </div>
 
                     <div className="space-y-1">
                       <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-500">
-                        Master Password (Optional for Code 9999)
+                        Password
                       </label>
                       <input 
                         type="password"
-                        placeholder="••••••••"
+                        required
+                        placeholder="••••••••••••"
                         value={adminPassword}
                         onChange={(e) => setAdminPassword(e.target.value)}
-                        className="w-full rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-xs font-bold text-zinc-900 outline-none focus:border-black transition-all"
+                        className="w-full rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-xs font-semibold text-zinc-900 outline-none focus:border-black transition-all"
                       />
                     </div>
                   </div>
@@ -1097,7 +1072,7 @@ export default function App() {
                   type="submit"
                   className="w-full rounded-md bg-black hover:bg-zinc-900 py-3 text-xs font-black text-white transition-all cursor-pointer uppercase tracking-wider shadow-sm"
                 >
-                  Submit Credentials
+                  Authenticate Administrative Session
                 </button>
               </form>
             </motion.div>

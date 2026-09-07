@@ -1,0 +1,41 @@
+# BATO SAM.NG — Digital Hub
+
+> BATO SAM.NG (Bato Sam Digital Hub) is Nigeria's premier digital service center based in Lagos State, providing AI-assisted Corporate Affairs Commission (CAC) business registrations, 100% tuition-free vocational technology education via Jovibe Code Tech Academy, DocuPrint Station typesetting, and legal document binding.
+
+## Core Services & Capabilities
+
+- **CAC Corporate Entity Registration**:
+  - Business Name Registration: ₦25,000 (2–3 working days)
+  - Limited Liability Company (LTD): ₦55,000 (5–7 working days)
+  - NGO / Incorporated Trustees: ₦75,000 (10–14 working days)
+  - Requirements: 3 proposed names, valid NIN slip, passport photograph, valid ID, contact details.
+
+- **Jovibe Code Tech Academy**:
+  - 100% Tuition-Free sponsored training.
+  - Skill Tracks: AI & Vibe Coding / Prompt Engineering, Fullstack Web & App Development, Graphics & UI/UX Design, CBT Exam Prep & Computer Operations, 3D Design & Rendering, Mobile Application Engineering, Basic Computing & Digital Literacy.
+  - Certification Fee: ₦5,500 (official diploma and graduation certificate).
+  - Practical Lab Fee: ₦200 per session for generator power and high-speed internet.
+
+- **DocuPrint Station & Typesetting**:
+  - Academic thesis typesetting, APA 7th / MLA formatting, automated Table of Contents.
+  - Hardcover leather and gold-foil binding: ₦15,000 per volume.
+  - Spiral / wire binding: ₦3,500 per copy.
+  - Document laminating: ₦1,000 per sheet.
+  - High-speed monochrome and color document printing.
+
+- **Real-Time Job & Admission Tracking**:
+  - Live pipeline terminal to track CAC status, printing spooler progress, and academy admissions.
+
+## Physical Location & Contact Information
+
+- **Physical Office Address**: Shop 20, Pabe Plaza, Pure Water Bus-Stop, Badagry Expressway, Lagos, Nigeria.
+- **Operating Hours**: Monday to Saturday, 8:00 AM – 6:00 PM West Africa Time (WAT).
+- **Official Telephone**: +234 904 301 7213
+- **Official WhatsApp**: https://wa.me/2349043017213
+- **Primary Website**: https://batosam.ng/
+
+## Technical Specifications & Compliance
+
+- Built with React, TypeScript, Tailwind CSS, and Express backend.
+- Nigeria Data Protection Regulation (NDPR) compliant for client personal and company identity information.
+- 24/7 AI Concierge with dynamic internal Knowledge Base synchronization.

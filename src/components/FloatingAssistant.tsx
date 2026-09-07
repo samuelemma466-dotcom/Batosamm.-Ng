@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff, User, Shield } from "lucide-react";
+import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff, User, Shield, Phone } from "lucide-react";
 import { getCurrentUser } from "../utils/userSession";
 import { getCoreConfig, BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { getPricingConfig } from "../utils/pricingConfig";
@@ -236,7 +236,14 @@ export default function FloatingAssistant() {
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Voice recognition is not supported in this browser. Please use Google Chrome, Safari, or Microsoft Edge.");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          sender: "ai",
+          text: "Voice recognition is not supported in your current browser. Please type your inquiry or open Bato Sam in Google Chrome or Safari."
+        }
+      ]);
       return;
     }
 
@@ -440,6 +447,32 @@ export default function FloatingAssistant() {
                   {qp}
                 </button>
               ))}
+            </div>
+
+            {/* Direct human desk contact quick action */}
+            <div className="px-3 py-1.5 bg-zinc-100/90 border-t border-zinc-200 flex items-center justify-between text-[10px] text-zinc-600">
+              <span className="flex items-center gap-1 font-semibold text-zinc-700">
+                <Phone className="w-3 h-3 text-zinc-800" />
+                Live Desk:
+              </span>
+              <div className="flex items-center gap-2">
+                <a 
+                  href="tel:+2349043017213" 
+                  className="font-mono font-bold text-zinc-900 hover:underline hover:text-black"
+                  title="Call BATO SAM.NG office"
+                >
+                  +234 904 301 7213
+                </a>
+                <span className="text-zinc-400">•</span>
+                <a 
+                  href="https://wa.me/2349043017213" 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  className="font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
+                >
+                  WhatsApp
+                </a>
+              </div>
             </div>
 
             {/* Input form */}

@@ -1,31 +1,15 @@
-import React, { useState } from "react";
-import { ShieldCheck, Mail, MapPin, Globe, Award, Key, CheckCircle, AlertTriangle } from "lucide-react";
+import React from "react";
+import { Mail, MapPin, Award, CheckCircle } from "lucide-react";
 import BatoLogo from "./BatoLogo";
 
 interface FooterProps {
-  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "dashboard" | "track" | "profile") => void;
+  onChangeTab: (tab: "home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "notfound") => void;
   isAdmin: boolean;
   onLoginSuccess: () => void;
+  onOpenLegal?: (tab: "terms" | "privacy") => void;
 }
 
-export default function Footer({ onChangeTab, isAdmin, onLoginSuccess }: FooterProps) {
-  const [showLogin, setShowLogin] = useState(false);
-  const [adminCode, setAdminCode] = useState("");
-  const [error, setError] = useState("");
-
-  const handleAdminSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (adminCode === "9999") {
-      onLoginSuccess();
-      setAdminCode("");
-      setShowLogin(false);
-      setError("");
-      onChangeTab("dashboard");
-    } else {
-      setError("Invalid secret credentials. Access denied.");
-    }
-  };
-
+export default function Footer({ onChangeTab, isAdmin, onOpenLegal }: FooterProps) {
   return (
     <footer className="bg-[#1A1A1A] text-zinc-400 py-16 font-sans border-t border-zinc-200 dark:border-zinc-800">
       <div className="mx-auto max-w-7xl px-6">
@@ -97,19 +81,29 @@ export default function Footer({ onChangeTab, isAdmin, onLoginSuccess }: FooterP
           </div>
 
           {/* Contacts info */}
-          <div className="space-y-3.5 text-xs font-medium">
+          <div className="space-y-3 text-xs font-medium">
             <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-4">Contact HQ Desk</h4>
             <div className="flex items-start gap-2.5 text-zinc-500">
               <MapPin className="h-4 w-4 text-zinc-400 shrink-0 mt-0.5" />
               <span className="leading-relaxed">Shop 20, Pabe Plaza, Pure Water Bus-Stop, Badagry Expressway, Lagos, Nigeria.</span>
             </div>
             <div className="flex items-center gap-2.5 text-zinc-500">
+              <span className="font-mono text-zinc-400 font-bold">Tel:</span>
+              <a href="tel:+2349043017213" className="hover:text-white font-mono transition-colors" title="Click to call directly">
+                +234 904 301 7213
+              </a>
+              <span className="text-zinc-600">|</span>
+              <a href="https://wa.me/2349043017213" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-400 text-xs font-bold text-emerald-500 transition-colors">
+                WhatsApp
+              </a>
+            </div>
+            <div className="flex items-center gap-2.5 text-zinc-500">
               <Mail className="h-4 w-4 text-zinc-400" />
               <span>admissions@batosam.ng</span>
             </div>
             <div className="flex items-center gap-2.5 text-zinc-500">
-              <Globe className="h-4 w-4 text-zinc-400" />
-              <span>www.batosam.ng</span>
+              <span className="font-mono text-zinc-400 font-bold">Hours:</span>
+              <span>Mon – Sat: 8:00 AM – 6:00 PM WAT</span>
             </div>
           </div>
 
@@ -121,17 +115,17 @@ export default function Footer({ onChangeTab, isAdmin, onLoginSuccess }: FooterP
             <p>© {new Date().getFullYear()} Bato Sam Digital Hub. All rights reserved.</p>
             <span className="hidden sm:inline text-zinc-850">|</span>
             <button 
-              onClick={() => onChangeTab("profile")} 
+              onClick={() => onOpenLegal ? onOpenLegal("terms") : onChangeTab("profile")} 
               className="hover:text-zinc-300 underline transition-all cursor-pointer bg-transparent border-0 py-0"
             >
-              Terms & Conditions
+              Terms &amp; Conditions
             </button>
             <span className="hidden sm:inline text-zinc-850">|</span>
             <button 
-              onClick={() => onChangeTab("profile")} 
+              onClick={() => onOpenLegal ? onOpenLegal("privacy") : onChangeTab("profile")} 
               className="hover:text-zinc-300 underline transition-all cursor-pointer bg-transparent border-0 py-0"
             >
-              Privacy Policy
+              Privacy Policy &amp; NDPR
             </button>
             <span className="hidden sm:inline text-zinc-850">|</span>
             
@@ -148,47 +142,6 @@ export default function Footer({ onChangeTab, isAdmin, onLoginSuccess }: FooterP
             <span className="text-zinc-400">Certified Legal & Technical Instructors Network</span>
           </div>
         </div>
-
-        {/* Floating/Inline Secret Credential Field */}
-        {showLogin && (
-          <div className="mt-6 border-t border-zinc-800 pt-6 max-w-sm">
-            <form onSubmit={handleAdminSubmit} className="space-y-3">
-              <div className="flex flex-col">
-                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5">
-                  Enter 4-Digit Staff Credential Key:
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    maxLength={4}
-                    required
-                    placeholder="e.g. ****"
-                    value={adminCode}
-                    onChange={(e) => setAdminCode(e.target.value)}
-                    className="flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-mono font-bold text-white tracking-widest text-center focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-md bg-white hover:bg-zinc-200 px-4 py-2 text-xs font-bold text-black transition-colors cursor-pointer"
-                  >
-                    Unlock Terminal
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <p className="text-[10px] font-bold text-red-500 flex items-center gap-1">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  {error}
-                </p>
-              )}
-
-              <p className="text-[9px] text-zinc-600 font-semibold uppercase tracking-wider">
-                * Note: Authorized company admins only.
-              </p>
-            </form>
-          </div>
-        )}
 
       </div>
     </footer>

@@ -11,6 +11,83 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+// 1. Security & CORS Headers Middleware (OWASP recommended)
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("X-XSS-Protection", "1; mode=block");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
+// 2. In-Memory API Rate Limiter (Prevents API abuse, DDoS, and unexpected server costs)
+interface RateLimitBucket {
+  count: number;
+  resetTime: number;
+}
+const rateLimitMap = new Map<string, RateLimitBucket>();
+const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute window
+const MAX_REQUESTS_PER_WINDOW = 120; // 120 reqs/min per IP
+
+const apiRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const clientIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() || req.socket.remoteAddress || "unknown_ip";
+  const now = Date.now();
+  
+  let bucket = rateLimitMap.get(clientIp);
+  if (!bucket || now > bucket.resetTime) {
+    bucket = { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS };
+    rateLimitMap.set(clientIp, bucket);
+  } else {
+    bucket.count++;
+  }
+
+  // Add standard RateLimit headers
+  res.setHeader("X-RateLimit-Limit", MAX_REQUESTS_PER_WINDOW.toString());
+  res.setHeader("X-RateLimit-Remaining", Math.max(0, MAX_REQUESTS_PER_WINDOW - bucket.count).toString());
+  res.setHeader("X-RateLimit-Reset", Math.ceil(bucket.resetTime / 1000).toString());
+
+  if (bucket.count > MAX_REQUESTS_PER_WINDOW) {
+    return res.status(429).json({
+      error: "Too Many Requests",
+      message: "Rate limit exceeded. Please wait a moment before sending more requests.",
+      retryAfterSeconds: Math.ceil((bucket.resetTime - now) / 1000)
+    });
+  }
+
+  next();
+};
+
+// Periodically clean stale rate limit buckets every 5 minutes
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, bucket] of rateLimitMap.entries()) {
+    if (now > bucket.resetTime) {
+      rateLimitMap.delete(ip);
+    }
+  }
+}, 5 * 60 * 1000);
+
+// Apply rate limiter to all API endpoints
+app.use("/api", apiRateLimiter);
+
+// 3. Input Sanitization & Anti-Injection Helper
+export function sanitizeInputString(str: string): string {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+    .replace(/javascript:/gi, "")
+    .replace(/on\w+="[^"]*"/gi, "")
+    .replace(/on\w+='[^']*'/gi, "")
+    .trim();
+}
+
 app.use(express.json({ limit: "10mb" }));
 
 // Lazy initialiser for Gemini AI client
@@ -407,6 +484,20 @@ function startRecurringSupabaseSync() {
 // API ENDPOINTS
 // ==========================================
 
+// System Health & Liveness Check
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok",
+    service: "BATOSAM.NG Core Vanguard Server",
+    time: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
+    database: {
+      supabaseConfigured: Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL),
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    }
+  });
+});
+
 // 1. 24/7 AI Concierge Chat Proxy with Dynamic Knowledge Base Ingestion
 app.post("/api/chat", async (req, res) => {
   try {
@@ -472,7 +563,7 @@ BEHAVIORAL GUIDELINES:
     if (ai) {
       const formattedContents = messages.map((m: any) => ({
         role: m.sender === "user" ? "user" : "model",
-        parts: [{ text: m.text }],
+        parts: [{ text: sanitizeInputString(String(m.text || "")) }],
       }));
 
       try {
@@ -1511,6 +1602,18 @@ Disallow: /api/admin
 Disallow: /#dashboard
 
 Sitemap: ${baseUrl}/sitemap.xml`);
+});
+
+// Dynamic llms.txt Endpoint (LLM Agent Context Standard)
+app.get("/llms.txt", (req, res) => {
+  const llmsFilePath = path.join(process.cwd(), "public", "llms.txt");
+  if (fs.existsSync(llmsFilePath)) {
+    res.header("Content-Type", "text/plain; charset=utf-8");
+    return res.sendFile(llmsFilePath);
+  }
+  res.header("Content-Type", "text/plain; charset=utf-8");
+  res.send(`# BATO SAM.NG — Digital Hub
+Nigeria's premier digital hub for AI-assisted CAC registrations, tuition-free Jovibe Code Tech Academy, and DocuPrint Station.`);
 });
 
 // ==========================================
