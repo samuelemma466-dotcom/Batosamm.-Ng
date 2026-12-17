@@ -738,7 +738,9 @@ export default function PrintHub() {
         instructions: finalInstructions,
         totalCost,
         status: "Pending",
-        paymentRef: txnRef,
+        orderReference: txnRef,
+        paymentRef: null,
+        paymentStatus: "awaiting_verification",
         timestamp: new Date().toISOString(),
         whatsappMessage: `https://wa.me/${phone}?text=${waText}`,
         proofUrl: proofUrl || null
