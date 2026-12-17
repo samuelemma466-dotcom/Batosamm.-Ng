@@ -19,7 +19,13 @@ export default function ClientTestimonialsSection() {
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem("bato_verified_reviews");
-        if (saved) return JSON.parse(saved);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            // Legacy browser-stored flags are user-editable and cannot prove verification.
+            return parsed.map((review) => ({ ...review, verified: false }));
+          }
+        }
       } catch (e) {}
     }
     return [];
@@ -54,7 +60,7 @@ export default function ClientTestimonialsSection() {
       comment: newComment.trim(),
       orderReference: newOrderRef.trim() || undefined,
       date: "Just now",
-      verified: true
+      verified: false
     };
 
     setReviews([newRev, ...reviews]);
@@ -88,7 +94,7 @@ export default function ClientTestimonialsSection() {
             Client Experiences // Transparent Feedback
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white uppercase tracking-tight">
-            Verified Client Reviews
+            Client Reviews
           </h2>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 max-w-xl">
             Real feedback from commercial print clients, corporate founders, and Tech Academy graduates who work with our Badagry center.
@@ -139,7 +145,7 @@ export default function ClientTestimonialsSection() {
               No Client Reviews Submitted Yet
             </h3>
             <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-6">
-              Client reviews appear here as completed print orders, corporate filings, and student training milestones are verified. We do not generate synthetic testimonials. Have you used our services? We invite you to share your authentic experience.
+              Reviews submitted here are unverified until our team checks the related order, filing, or student record. We do not generate synthetic testimonials. Have you used our services? We invite you to share your authentic experience.
             </p>
             <button
               onClick={() => setIsAddingReview(true)}
@@ -192,8 +198,9 @@ export default function ClientTestimonialsSection() {
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-zinc-400 font-mono">
-                    {rev.date}
+                  <span className="text-[10px] text-zinc-400 font-mono text-right">
+                    {rev.verified ? "Verified" : "Pending verification"}
+                    <span className="block">{rev.date}</span>
                   </span>
                 </div>
               </div>

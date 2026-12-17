@@ -15,6 +15,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { getStoredJobs, JobItem } from "../utils/localStorage";
+import { fetchOrdersFromSupabase } from "../utils/supabase";
 import OrderProgressTracker from "./OrderProgressTracker";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 
@@ -26,27 +27,38 @@ export default function TrackJob() {
   const [error, setError] = useState("");
   const [selectedReceiptJob, setSelectedReceiptJob] = useState<JobItem | null>(null);
 
-  // Load recent jobs from localStorage to help user test/track easily
+  // Load the canonical order list first; device storage is only a cache/fallback.
   useEffect(() => {
-    const jobs = getStoredJobs();
-    // Sort by timestamp descending
-    const sorted = [...jobs].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    setRecentJobs(sorted.slice(0, 5));
+    let cancelled = false;
+    const loadOrders = async () => {
+      try {
+        const jobs = await fetchOrdersFromSupabase();
+        if (cancelled) return;
+        const sorted = [...jobs].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        setRecentJobs(sorted.slice(0, 5));
 
-    // If there's a recently submitted job ID in session/URL query, pre-fill it
-    const params = new URLSearchParams(window.location.search);
-    const queryId = params.get("trackId") || window.location.hash.split("?")[1]?.split("=")[1];
-    if (queryId) {
-      handleTrackById(queryId, jobs);
-    }
+        const params = new URLSearchParams(window.location.search);
+        const queryId = params.get("trackId") || window.location.hash.split("?")[1]?.split("=")[1];
+        if (queryId) {
+          await handleTrackById(queryId, jobs);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setRecentJobs(getStoredJobs().slice(0, 5));
+          setError("Live order records are temporarily unavailable. Please try again shortly.");
+        }
+      }
+    };
+    void loadOrders();
+    return () => { cancelled = true; };
   }, []);
 
-  const handleTrackById = (id: string, jobsList?: JobItem[]) => {
+  const handleTrackById = async (id: string, jobsList?: JobItem[]) => {
     setError("");
-    const list = jobsList || getStoredJobs();
+    const list = jobsList || await fetchOrdersFromSupabase();
     const cleanId = id.trim().toUpperCase();
     const found = list.find(job => job.id.toUpperCase() === cleanId);
-    
+
     if (found) {
       setTrackedJob(found);
       setSearchId(found.id);
@@ -63,7 +75,7 @@ export default function TrackJob() {
       setError("Please enter a valid Job ID.");
       return;
     }
-    handleTrackById(searchId);
+    void handleTrackById(searchId);
   };
 
   return (
@@ -134,7 +146,7 @@ export default function TrackJob() {
           <div className="flex items-center gap-2 mb-4">
             <History className="h-4 w-4 text-blue-500" />
             <h4 className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-              Recent Submissions On This Device
+              Recent Orders
             </h4>
           </div>
 
@@ -143,7 +155,7 @@ export default function TrackJob() {
               {recentJobs.map((job) => (
                 <button
                   key={job.id}
-                  onClick={() => handleTrackById(job.id)}
+                  onClick={() => void handleTrackById(job.id)}
                   className="w-full flex items-center justify-between text-left rounded-2xl bg-zinc-50 dark:bg-zinc-850 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-3.5 border border-zinc-200/60 dark:border-zinc-800 transition-all cursor-pointer group"
                 >
                   <div className="flex items-center gap-3">

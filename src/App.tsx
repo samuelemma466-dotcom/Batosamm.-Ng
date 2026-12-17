@@ -36,7 +36,7 @@ import NotFoundView from "./components/NotFoundView";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
-import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
+import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from "./utils/firebase";
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
 import { cleanupCompletedJobsOlderThan48Hours } from "./utils/localStorage";
 import { Loader2, WifiOff, RefreshCw, Signal, ShieldAlert, Wifi } from "lucide-react";
@@ -102,14 +102,9 @@ export default function App() {
   const [showGlobalProof, setShowGlobalProof] = useState(false);
   const [showGlobalPrepress, setShowGlobalPrepress] = useState(false);
   const [showGlobalSignOff, setShowGlobalSignOff] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(() => {
-    try {
-      const role = localStorage.getItem("bato_user_role");
-      return role === "ADMIN" || role === "STAFF";
-    } catch (e) {
-      return false;
-    }
-  });
+  // Admin UI access is never restored from browser-controlled localStorage.
+  // A fresh Supabase staff-role check is required for every page load.
+  const [isAdmin, setIsAdmin] = useState(false);
   const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound">("home");
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<"terms" | "privacy">("terms");
@@ -290,24 +285,8 @@ export default function App() {
     };
   }, []);
 
-  // Auto-escalate isAdmin if authenticated Google user has admin/staff role
-  useEffect(() => {
-    if (currentUser?.role === "admin") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "ADMIN");
-    } else if (currentUser?.role === "staff") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "STAFF");
-    } else if (!currentUser) {
-      const storedRole = localStorage.getItem("bato_user_role");
-      if (storedRole !== "ADMIN" && storedRole !== "STAFF") {
-        setIsAdmin(false);
-      }
-    } else {
-      setIsAdmin(false);
-      localStorage.removeItem("bato_user_role");
-    }
-  }, [currentUser]);
+  // Customer/Firebase profile data never grants staff privileges.
+  // Only the explicit Supabase admin sign-in flow may set isAdmin=true.
 
   // Google OAuth Initiator for Auth Wall using Firebase Auth
   const handleGoogleSignIn = async () => {
@@ -383,16 +362,11 @@ export default function App() {
 
   // Redirect regular users away from the dashboard tab if they try to access it unauthorized
   useEffect(() => {
-    if (currentTab === "dashboard") {
-      const storedRole = localStorage.getItem("bato_user_role");
-      const user = getCurrentUser();
-      const hasAccess = storedRole === "ADMIN" || storedRole === "STAFF" || user?.role === "admin" || user?.role === "staff";
-      if (!hasAccess) {
-        console.warn("Unauthorized administrative tab access blocked. Redirecting to home terminal...");
-        changeTab("home");
-      }
+    if (currentTab === "dashboard" && !isAdmin) {
+      console.warn("Unauthorized administrative tab access blocked. Redirecting to home terminal...");
+      changeTab("home");
     }
-  }, [currentTab, currentUser]);
+  }, [currentTab, isAdmin]);
 
   // Listen for Supabase Realtime broadcast and custom native event alerts
   useEffect(() => {
@@ -438,17 +412,35 @@ export default function App() {
   };
 
   const handleAdminLogin = () => {
-    setIsAdmin(true);
-    changeTab("dashboard");
+    // Opening the admin area must never imply successful authentication.
+    setShowAdminLoginOverlay(true);
   };
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
+    try {
+      await Promise.all([
+        supabase.auth.signOut(),
+        firebaseAuth ? firebaseSignOut(firebaseAuth) : Promise.resolve(),
+      ]);
+    } catch (error) {
+      console.warn("Session cleanup encountered an error during admin logout.");
+    }
     setIsAdmin(false);
     localStorage.removeItem("bato_user_role");
+    localStorage.removeItem("bato_sam_current_user");
+    setCurrentUser(null);
     changeTab("home");
   };
 
-  const handleUserLogout = () => {
+  const handleUserLogout = async () => {
+    try {
+      await Promise.all([
+        supabase.auth.signOut(),
+        firebaseAuth ? firebaseSignOut(firebaseAuth) : Promise.resolve(),
+      ]);
+    } catch (error) {
+      console.warn("Session cleanup encountered an error during logout.");
+    }
     logoutUser();
     setIsAdmin(false);
     localStorage.removeItem("bato_user_role");
@@ -502,7 +494,9 @@ export default function App() {
           .eq("id", data.user.id)
           .single();
 
-        const role = profile?.role || data.user.user_metadata?.role || "user";
+        // Authorization roles must come from the trusted profiles table.
+        // Supabase user_metadata is user-editable and must never grant admin access.
+        const role = profile?.role || "user";
 
         if (role === "admin" || role === "staff") {
           const uRole = role.toUpperCase(); // "ADMIN" or "STAFF"
@@ -531,27 +525,15 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      // Check stored registered accounts with admin/staff role
-      const storedUsers = getStoredUsers();
-      const matched = storedUsers.find(
-        (u) => (u.email.toLowerCase() === emailStr.toLowerCase() || u.fullName.toLowerCase() === emailStr.toLowerCase()) &&
-               (u.role === "admin" || u.role === "staff")
-      );
-
-      if (matched) {
-        const uRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
-        localStorage.setItem("bato_user_role", uRole);
-        localStorage.setItem("bato_sam_current_user", JSON.stringify(matched));
-        window.dispatchEvent(new Event("bato_user_session_changed"));
-        
-        setIsAdmin(true);
-        setShowAdminLoginOverlay(false);
-        setOverlayError("");
-        changeTab("dashboard");
-        return;
+      // Fail closed: localStorage profiles are user-controlled and cannot authenticate staff.
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Preserve the original authentication error.
       }
-
-      setOverlayError("Invalid Administrative Credentials. Access denied.");
+      localStorage.removeItem("bato_user_role");
+      setIsAdmin(false);
+      setOverlayError("Administrative sign-in failed. Verify your Supabase account and staff role.");
     }
   };
 

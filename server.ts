@@ -88,7 +88,97 @@ export function sanitizeInputString(str: string): string {
     .trim();
 }
 
+// Escape untrusted text before interpolating it into HTML templates.
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character] || character;
+  });
+}
+
 app.use(express.json({ limit: "10mb" }));
+
+// Verify staff identity on the server. Browser storage and user-editable metadata
+// are never accepted as proof of an administrative role.
+const requireStaff = async (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  const authorization = req.headers.authorization || "";
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+  const accessToken = tokenMatch?.[1]?.trim();
+
+  if (!accessToken) {
+    return res.status(401).json({ error: "Staff authentication is required." });
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey =
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.VITE_SUPABASE_KEY;
+
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
+    console.error("[Staff Authorization] Supabase URL, publishable key, or server-only service role key is not configured.");
+    return res.status(503).json({ error: "Staff authorization is temporarily unavailable." });
+  }
+
+  try {
+    const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+
+    const { data: userData, error: userError } = await authClient.auth.getUser(accessToken);
+    if (userError || !userData.user) {
+      return res.status(401).json({ error: "Your staff session is invalid or expired." });
+    }
+
+    // Use the server-only service key for the role lookup so users cannot
+    // grant themselves privileges by editing their own profile through the client.
+    const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("[Staff Authorization] Profile role lookup failed:", profileError.message);
+      return res.status(503).json({ error: "Staff role verification is unavailable." });
+    }
+
+    if (profile?.role !== "admin" && profile?.role !== "staff") {
+      return res.status(403).json({ error: "Administrative privileges are required." });
+    }
+
+    next();
+  } catch (error) {
+    console.error("[Staff Authorization] Unexpected verification failure.");
+    return res.status(503).json({ error: "Staff authorization is temporarily unavailable." });
+  }
+};
+
+const requireStaffForStaffChat = (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  if (req.body?.mode !== "staff") return next();
+  return requireStaff(req, res, next);
+};
 
 // Lazy initialiser for Gemini AI client
 let aiClient: GoogleGenAI | null = null;
@@ -499,9 +589,10 @@ app.get("/api/health", (req, res) => {
 });
 
 // 1. 24/7 AI Concierge Chat Proxy with Dynamic Knowledge Base Ingestion
-app.post("/api/chat", async (req, res) => {
+app.post("/api/chat", requireStaffForStaffChat, async (req, res) => {
   try {
-    const { messages, mode = "client" } = req.body;
+    const { messages } = req.body;
+    const mode = req.body.mode === "staff" ? "staff" : "client";
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: "Messages array is required." });
     }
@@ -620,7 +711,7 @@ BEHAVIORAL GUIDELINES:
 });
 
 // 2. Knowledge Base Management & Supabase Sync API Endpoints
-app.get("/api/knowledge-base", (req, res) => {
+app.get("/api/knowledge-base", requireStaff, (req, res) => {
   try {
     const articles = loadKnowledgeArticles();
     const stats = {
@@ -637,7 +728,7 @@ app.get("/api/knowledge-base", (req, res) => {
   }
 });
 
-app.get("/api/knowledge-base/sync-status", (req, res) => {
+app.get("/api/knowledge-base/sync-status", requireStaff, (req, res) => {
   res.json({
     success: true,
     syncState: kbSyncState,
@@ -645,7 +736,7 @@ app.get("/api/knowledge-base/sync-status", (req, res) => {
   });
 });
 
-app.post("/api/knowledge-base/sync", async (req, res) => {
+app.post("/api/knowledge-base/sync", requireStaff, async (req, res) => {
   try {
     const result = await syncKnowledgeBaseFromSupabase();
     res.json({
@@ -658,7 +749,7 @@ app.post("/api/knowledge-base/sync", async (req, res) => {
   }
 });
 
-app.post("/api/knowledge-base/article", (req, res) => {
+app.post("/api/knowledge-base/article", requireStaff, (req, res) => {
   try {
     const { id, title, category, audience, summary, content, tags, author } = req.body;
     if (!title || !content) {
@@ -695,7 +786,7 @@ app.post("/api/knowledge-base/article", (req, res) => {
   }
 });
 
-app.delete("/api/knowledge-base/article/:id", (req, res) => {
+app.delete("/api/knowledge-base/article/:id", requireStaff, (req, res) => {
   try {
     const { id } = req.params;
     let articles = loadKnowledgeArticles();
@@ -714,7 +805,7 @@ app.delete("/api/knowledge-base/article/:id", (req, res) => {
   }
 });
 
-app.post("/api/knowledge-base/ingest", (req, res) => {
+app.post("/api/knowledge-base/ingest", requireStaff, (req, res) => {
   try {
     const { title, category, audience, rawContent } = req.body;
     if (!title || !rawContent) {
@@ -772,7 +863,7 @@ app.post("/api/knowledge-base/ingest", (req, res) => {
   }
 });
 
-app.get("/api/knowledge-base/export", (req, res) => {
+app.get("/api/knowledge-base/export", requireStaff, (req, res) => {
   try {
     const articles = loadKnowledgeArticles();
     const markdown = articles
@@ -1299,8 +1390,11 @@ app.post("/api/academy/enroll", (req, res) => {
 
 // 5. Dynamic Academic Admission Letter HTML Generator Route
 app.get("/api/academy/admission-letter", (req, res) => {
-  const name = (req.query.name as string) || "Candidate Name";
-  const course = (req.query.course as string) || "Technology Program";
+  const rawName = typeof req.query.name === "string" ? req.query.name.slice(0, 120) : "Candidate Name";
+  const rawCourse = typeof req.query.course === "string" ? req.query.course.slice(0, 120) : "Technology Program";
+  const name = escapeHtml(rawName);
+  const nameUpper = escapeHtml(rawName.toUpperCase());
+  const course = escapeHtml(rawCourse);
   const studentId = `VTA-26-${Math.floor(1000 + Math.random() * 9000)}`;
   const dateStr = new Date().toLocaleDateString("en-US", {
     year: "numeric",
@@ -1383,7 +1477,7 @@ app.get("/api/academy/admission-letter", (req, res) => {
       <div class="space-y-6 text-sm text-slate-800 leading-relaxed font-medium">
         <p class="serif-heading text-lg font-bold text-slate-950">OFFICIAL LETTER OF PROVISIONAL ADMISSION</p>
 
-        <p>Dear <strong class="text-slate-950">${name.toUpperCase()}</strong>,</p>
+        <p>Dear <strong class="text-slate-950">${nameUpper}</strong>,</p>
 
         <p>
           We are pleased to inform you that your registration at the <strong>Vanguard Tech Academy</strong> platform has been validated. You are hereby offered provisional admission to participate in our flagship professional accelerator program:
