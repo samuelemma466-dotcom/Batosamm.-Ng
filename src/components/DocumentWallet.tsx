@@ -3,10 +3,15 @@ import {
   FileText, Briefcase, GraduationCap, Download, Printer, 
   Search, ShieldCheck, CheckCircle2, QrCode, ExternalLink,
   Filter, Calendar, RefreshCw, Eye, ArrowUpRight, FolderOpen,
-  Award, Sparkles, Receipt, Sliders, Share2, Wallet
+  Award, Sparkles, Receipt, Sliders, Share2, Wallet, Wallet
 } from "lucide-react";
-import { getStoredJobs, JobItem } from "../utils/localStorage";
+import { JobItem } from "../utils/localStorage";
 import { getCurrentUser } from "../utils/userSession";
+import {
+  getWalletBalance, fetchMyWalletTransactions, fetchMyDepositRequests,
+  uploadProofToSupabase, createDepositRequest, fetchOrdersFromSupabase,
+  WalletTransaction, DepositRequest
+} from "../utils/supabase";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import DigitalVerificationModal from "./DigitalVerificationModal";
 import InvoiceGeneratorModal from "./InvoiceGeneratorModal";
@@ -27,21 +32,70 @@ export default function DocumentWallet({ onNavigateToTab }: DocumentWalletProps)
   const [verifyingJob, setVerifyingJob] = useState<JobItem | null>(null);
   const [invoiceJob, setInvoiceJob] = useState<JobItem | null>(null);
   const [proofJob, setProofJob] = useState<JobItem | null>(null);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
+  const [depositRequests, setDepositRequests] = useState<DepositRequest[]>([]);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositReference, setDepositReference] = useState("");
+  const [depositProof, setDepositProof] = useState<File | null>(null);
+  const [depositLoading, setDepositLoading] = useState(false);
+  const [walletLoading, setWalletLoading] = useState(true);
+  const [walletError, setWalletError] = useState("");
+  const [walletSuccess, setWalletSuccess] = useState("");
 
   const currentUser = getCurrentUser();
 
-  const loadDocuments = () => {
-    const all = getStoredJobs();
-    // Sort latest first
+  const loadDocuments = async () => {
+    const all = await fetchOrdersFromSupabase();
     const sorted = [...all].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     setJobs(sorted);
   };
 
+  const loadWallet = async () => {
+    setWalletLoading(true);
+    const [balanceResult, transactions, requests] = await Promise.all([
+      getWalletBalance(), fetchMyWalletTransactions(), fetchMyDepositRequests()
+    ]);
+    setWalletBalance(balanceResult.error ? null : balanceResult.balance);
+    setWalletTransactions(transactions);
+    setDepositRequests(requests);
+    setWalletLoading(false);
+  };
+
   useEffect(() => {
-    loadDocuments();
+    void loadDocuments();
+    void loadWallet();
     window.addEventListener("vanguard_jobs_updated", loadDocuments);
-    return () => window.removeEventListener("vanguard_jobs_updated", loadDocuments);
+    window.addEventListener("bato_user_session_changed", loadWallet);
+    return () => {
+      window.removeEventListener("vanguard_jobs_updated", loadDocuments);
+      window.removeEventListener("bato_user_session_changed", loadWallet);
+    };
   }, []);
+
+  const handleDepositSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setWalletError("");
+    setWalletSuccess("");
+    const amount = Number(depositAmount);
+    if (!Number.isFinite(amount) || amount < 100) { setWalletError("Enter a deposit amount of at least ₦100."); return; }
+    if (!depositReference.trim()) { setWalletError("Enter the bank transfer reference or narration."); return; }
+    if (!depositProof) { setWalletError("Upload your transfer receipt so staff can verify the deposit."); return; }
+
+    setDepositLoading(true);
+    try {
+      const upload = await uploadProofToSupabase(depositProof);
+      if (upload.error || !upload.path) throw new Error(upload.error?.message || "The receipt could not be uploaded securely.");
+      const result = await createDepositRequest({
+        amount, paymentMethod: "Bank Transfer", paymentReference: depositReference.trim(), proofPath: upload.path
+      });
+      if (result.error) throw result.error;
+      setDepositAmount(""); setDepositReference(""); setDepositProof(null);
+      setWalletSuccess("Deposit request submitted. Funds become spendable only after staff verification.");
+      await loadWallet();
+    } catch (error: any) { setWalletError(error?.message || "Could not submit your deposit request."); }
+    finally { setDepositLoading(false); }
+  };
 
   const getJobTitle = (job: JobItem) => {
     if (job.type === "PRINT_ORDER") return job.fileName || "Print Docket";
@@ -112,7 +166,40 @@ export default function DocumentWallet({ onNavigateToTab }: DocumentWalletProps)
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-8 animate-in fade-in duration-300">
-      
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="rounded-[26px] bg-[#171717] p-6 text-white shadow-xl">
+          <div className="flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">Bato customer wallet</span><Wallet className="h-5 w-5 text-amber-300" /></div>
+          <p className="mt-7 text-xs text-white/60">Available balance</p>
+          <p className="mt-1 text-3xl font-semibold tracking-tight">{walletLoading ? "Loading…" : walletBalance === null ? "Unavailable" : `₦${walletBalance.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</p>
+          <p className="mt-3 text-[11px] leading-5 text-white/55">Only approved deposits and confirmed credits count toward your spendable balance.</p>
+          {walletBalance === null && !walletLoading && <p className="mt-3 text-xs text-amber-200">Sign in again or check the Supabase connection to load your wallet.</p>}
+        </div>
+        <form onSubmit={handleDepositSubmit} className="space-y-3 rounded-[26px] border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <div><h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Add funds</h2><p className="mt-1 text-xs text-zinc-500">Transfer to the business account, then submit your receipt for verification.</p></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Amount (₦)<input type="number" min="100" step="0.01" value={depositAmount} onChange={e => setDepositAmount(e.target.value)} placeholder="e.g. 5000" className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-amber-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" /></label>
+            <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Transfer reference<input value={depositReference} onChange={e => setDepositReference(e.target.value)} placeholder="Bank narration / reference" className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-amber-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" /></label>
+          </div>
+          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Transfer receipt<input type="file" accept="image/png,image/jpeg,application/pdf" onChange={e => setDepositProof(e.target.files?.[0] || null)} className="mt-1.5 block w-full text-xs text-zinc-500 file:mr-3 file:rounded-lg file:border-0 file:bg-[#f4ead8] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#8b642e]" /></label>
+          {walletError && <p role="alert" className="text-xs text-red-600">{walletError}</p>}
+          {walletSuccess && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-400">{walletSuccess}</p>}
+          <button type="submit" disabled={depositLoading || walletBalance === null} className="w-full rounded-xl bg-[#171717] px-4 py-3 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900">{depositLoading ? "Submitting…" : "Submit deposit for verification"}</button>
+        </form>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Recent wallet activity</h3><div className="mt-3 space-y-3">
+            {walletTransactions.length === 0 ? <p className="text-xs text-zinc-500">No verified wallet transactions yet.</p> : walletTransactions.slice(0,5).map(tx => <div key={tx.id} className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-2 last:border-0 dark:border-zinc-800"><div><p className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{tx.description}</p><p className="mt-1 text-[10px] text-zinc-400">{new Date(tx.created_at).toLocaleString()} · {tx.reference}</p></div><span className={`text-xs font-semibold tabular-nums ${tx.direction === "credit" ? "text-emerald-600" : "text-zinc-800 dark:text-white"}`}>{tx.direction === "credit" ? "+" : "−"}₦{Number(tx.amount).toLocaleString("en-NG")}</span></div>)}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Deposit requests</h3><div className="mt-3 space-y-3">
+            {depositRequests.length === 0 ? <p className="text-xs text-zinc-500">You have no deposit requests.</p> : depositRequests.slice(0,5).map(request => <div key={request.id} className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-2 last:border-0 dark:border-zinc-800"><div><p className="text-xs font-medium text-zinc-800 dark:text-zinc-100">₦{Number(request.amount).toLocaleString("en-NG")} · {request.payment_reference}</p><p className="mt-1 text-[10px] text-zinc-400">{new Date(request.created_at).toLocaleDateString()}</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ${request.status === "approved" ? "bg-emerald-50 text-emerald-700" : request.status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{request.status}</span></div>)}
+          </div>
+        </div>
+      </section>
+
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-zinc-900 via-neutral-900 to-zinc-900 text-white rounded-3xl p-8 sm:p-10 border border-zinc-800 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
