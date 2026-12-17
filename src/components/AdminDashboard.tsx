@@ -195,19 +195,15 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [finishStaplingInput, setFinishStaplingInput] = useState(0.20);
   const [nairaRateInput, setNairaRateInput] = useState(1500);
 
-  const activeStaff = [
-    ...registeredUsers.filter((u) => u.role === "staff"),
-    { id: "SIM-STAFF-1", fullName: "Chidi Okafor (Fulfillment)" },
-    { id: "SIM-STAFF-2", fullName: "Aminu Yusuf (CAC Desk)" }
-  ];
+  const activeStaff = registeredUsers.filter((u) => u.role === "staff");
 
   const loadJobs = async () => {
-    // Immediate local state render
-    setJobs(getStoredJobs());
+    // Load operational records only from authenticated Supabase queries.
+    setJobs([]);
+    setRegisteredUsers([]);
     setAnalytics(getAdminAnalytics());
-    setRegisteredUsers(getStoredUsers());
 
-    // Live remote sync from Supabase & Firebase user profiles
+    // Live remote sync from Supabase profiles and orders
     try {
       const { fetchOrdersFromSupabase, fetchUsersFromSupabase } = await import("../utils/supabase");
       const [remoteJobs, remoteUsers] = await Promise.all([
@@ -215,12 +211,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
         fetchUsersFromSupabase()
       ]);
 
-      if (remoteJobs && Array.isArray(remoteJobs) && remoteJobs.length > 0) {
-        setJobs(remoteJobs);
-      }
-      if (remoteUsers && Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-        setRegisteredUsers(remoteUsers);
-      }
+      setJobs(Array.isArray(remoteJobs) ? remoteJobs : []);
+      setRegisteredUsers(Array.isArray(remoteUsers) ? remoteUsers : []);
     } catch (err) {
       console.warn("Live Supabase sync in AdminDashboard:", err);
     }

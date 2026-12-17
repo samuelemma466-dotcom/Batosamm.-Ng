@@ -257,8 +257,6 @@ export async function createUserInSupabase(userData: any): Promise<boolean> {
 // Fetch registered users from Supabase ('profiles' and 'users' tables)
 export async function fetchUsersFromSupabase(): Promise<any[]> {
   try {
-    const { getStoredUsers } = await import("./userSession");
-    
     // 1. Query profiles table
     const { data: profiles } = await supabase
       .from("profiles")
@@ -325,13 +323,8 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
 
     return mappedUsers;
   } catch (err) {
-    console.error("Error fetching users from Supabase:", err);
-    try {
-      const { getStoredUsers } = await import("./userSession");
-      return getStoredUsers();
-    } catch (_) {
-      return [];
-    }
+    console.error("Error fetching authorised users from Supabase:", err);
+    return [];
   }
 }
 
