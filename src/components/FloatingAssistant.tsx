@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff, User, Shield, Phone } from "lucide-react";
 import { getCurrentUser } from "../utils/userSession";
-import { getCoreConfig, BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { getPricingConfig } from "../utils/pricingConfig";
 import { fetchWithRetry } from "../utils/network";
 
@@ -20,8 +19,6 @@ export default function FloatingAssistant() {
   const [loading, setLoading] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [savedKey, setSavedKey] = useState("");
-  const [selectedModel, setSelectedModel] = useState("gemini-1.5-flash");
   const [isError, setIsError] = useState(false);
   
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -114,14 +111,9 @@ export default function FloatingAssistant() {
     return () => window.removeEventListener("bato_user_session_changed", updateUser);
   }, []);
 
-  // Load API Key and preferences on mount and when opened
+  // Load non-sensitive assistant preferences only.
   useEffect(() => {
-    const config = getCoreConfig();
-    const key = localStorage.getItem("bato_gemini_api_key") || config.geminiKey || BATO_GEMINI_KEY;
-    const model = localStorage.getItem("bato_gemini_model") || "gemini-1.5-flash";
     const mutedPref = localStorage.getItem("bato_ai_muted") === "true";
-    setSavedKey(key);
-    setSelectedModel(model === "gemini-2.5-flash" ? "gemini-1.5-flash" : model);
     setIsMuted(mutedPref);
 
     if (isOpen) {
