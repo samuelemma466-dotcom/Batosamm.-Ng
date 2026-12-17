@@ -102,14 +102,9 @@ export default function App() {
   const [showGlobalProof, setShowGlobalProof] = useState(false);
   const [showGlobalPrepress, setShowGlobalPrepress] = useState(false);
   const [showGlobalSignOff, setShowGlobalSignOff] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(() => {
-    try {
-      const role = localStorage.getItem("bato_user_role");
-      return role === "ADMIN" || role === "STAFF";
-    } catch (e) {
-      return false;
-    }
-  });
+  // Admin UI access is never restored from browser-controlled localStorage.
+  // A fresh Supabase staff-role check is required for every page load.
+  const [isAdmin, setIsAdmin] = useState(false);
   const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound">("home");
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<"terms" | "privacy">("terms");
@@ -290,24 +285,8 @@ export default function App() {
     };
   }, []);
 
-  // Auto-escalate isAdmin if authenticated Google user has admin/staff role
-  useEffect(() => {
-    if (currentUser?.role === "admin") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "ADMIN");
-    } else if (currentUser?.role === "staff") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "STAFF");
-    } else if (!currentUser) {
-      const storedRole = localStorage.getItem("bato_user_role");
-      if (storedRole !== "ADMIN" && storedRole !== "STAFF") {
-        setIsAdmin(false);
-      }
-    } else {
-      setIsAdmin(false);
-      localStorage.removeItem("bato_user_role");
-    }
-  }, [currentUser]);
+  // Customer/Firebase profile data never grants staff privileges.
+  // Only the explicit Supabase admin sign-in flow may set isAdmin=true.
 
   // Google OAuth Initiator for Auth Wall using Firebase Auth
   const handleGoogleSignIn = async () => {
@@ -383,16 +362,11 @@ export default function App() {
 
   // Redirect regular users away from the dashboard tab if they try to access it unauthorized
   useEffect(() => {
-    if (currentTab === "dashboard") {
-      const storedRole = localStorage.getItem("bato_user_role");
-      const user = getCurrentUser();
-      const hasAccess = storedRole === "ADMIN" || storedRole === "STAFF" || user?.role === "admin" || user?.role === "staff";
-      if (!hasAccess) {
-        console.warn("Unauthorized administrative tab access blocked. Redirecting to home terminal...");
-        changeTab("home");
-      }
+    if (currentTab === "dashboard" && !isAdmin) {
+      console.warn("Unauthorized administrative tab access blocked. Redirecting to home terminal...");
+      changeTab("home");
     }
-  }, [currentTab, currentUser]);
+  }, [currentTab, isAdmin]);
 
   // Listen for Supabase Realtime broadcast and custom native event alerts
   useEffect(() => {
@@ -438,8 +412,8 @@ export default function App() {
   };
 
   const handleAdminLogin = () => {
-    setIsAdmin(true);
-    changeTab("dashboard");
+    // Opening the admin area must never imply successful authentication.
+    setShowAdminLoginOverlay(true);
   };
 
   const handleAdminLogout = () => {
