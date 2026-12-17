@@ -20,9 +20,15 @@ export default function DepositReviewPanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const openReceipt = async (path: string) => {
+    const newTab = window.open("about:blank", "_blank");
     const result = await getPrivateFileLink(path);
-    if (result.error || !result.url) { setNotice(result.error?.message || "Could not create a secure receipt link."); return; }
-    window.open(result.url, "_blank", "noopener,noreferrer");
+    if (result.error || !result.url) {
+      newTab?.close();
+      setNotice(result.error?.message || "Could not create a secure receipt link.");
+      return;
+    }
+    if (newTab) newTab.location.href = result.url;
+    else setNotice("Your browser blocked the receipt window. Allow pop-ups and try again.");
   };
 
   const review = async (request: DepositRequest, approved: boolean) => {
