@@ -14,9 +14,6 @@ export const BATO_FIREBASE_CONFIG = {
   measurementId: "G-SWY0V4WXVC"
 };
 
-// Default high-performance Gemini credentials
-export const BATO_GEMINI_KEY = "AIzaSyCoJYXzyyE6lTWS3gy1nvZPjsXo9Y87ipI";
-
 export interface BatoCorePayload {
   supabaseUrl: string;
   supabaseKey: string;
@@ -64,10 +61,9 @@ export function getCoreConfig(): BatoCorePayload {
     measurementId: metaEnv.VITE_FIREBASE_MEASUREMENT_ID || BATO_FIREBASE_CONFIG.measurementId
   };
 
-  const geminiKey = 
-    metaEnv.GEMINI_API_KEY || 
-    (typeof window !== "undefined" ? localStorage.getItem("bato_gemini_api_key") : null) || 
-    BATO_GEMINI_KEY;
+  // Gemini credentials must never be bundled into the browser.
+  // The Express server reads GEMINI_API_KEY from its private environment only.
+  const geminiKey = "";
 
   return {
     supabaseUrl,
@@ -82,9 +78,8 @@ export function initBatoCore() {
   if (typeof window === "undefined") return null;
 
   const config = getCoreConfig();
-  if (!localStorage.getItem("bato_gemini_api_key")) {
-    localStorage.setItem("bato_gemini_api_key", config.geminiKey);
-    localStorage.setItem("bato_gemini_model", "gemini-1.5-flash");
-  }
+  // Remove credentials persisted by previous client-side versions.
+  localStorage.removeItem("bato_gemini_api_key");
+  localStorage.removeItem("bato_gemini_model");
   return config;
 }
