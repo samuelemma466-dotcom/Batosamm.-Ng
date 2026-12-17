@@ -50,7 +50,6 @@ import {
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getPricingConfig, savePricingConfig } from "../utils/pricingConfig";
-import { BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
@@ -435,7 +434,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
     localStorage.setItem("bato_gemini_model", selectedModel);
     
     const cleaned = crmPhoneInput.replace(/\D/g, "");
@@ -1652,7 +1650,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                       <span className="text-xs font-black uppercase tracking-wider">All API Credentials Secured in Codebase</span>
                     </div>
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans">
-                      To protect operational integrity and prevent unauthorized key extraction, all active system credentials (Google Gemini AI Engine, Supabase Data Store, Firebase Gateway) are compiled directly into the application codebase. Manual credential entry and key displays are disabled in this portal.
+                      To protect operational integrity and prevent unauthorized key extraction, all active system credentials (Google Gemini AI Engine and Supabase Auth/Data Store) are compiled directly into the application codebase. Manual credential entry and key displays are disabled in this portal.
                     </p>
                     <div className="flex items-center gap-2 pt-1 font-mono text-[10px] text-emerald-700 font-bold">
                       <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />

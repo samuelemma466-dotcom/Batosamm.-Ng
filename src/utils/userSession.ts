@@ -171,7 +171,7 @@ export function incrementLiveShares() {
   window.dispatchEvent(new Event("bato_analytics_updated"));
 }
 
-export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, firebaseUid?: string, authProvider: string = "google"): UserAccount {
+export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, authUid?: string, authProvider: string = "google"): UserAccount {
   const users = getStoredUsers();
   const cleanEmail = email.trim().toLowerCase();
   
@@ -182,8 +182,8 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
   let found = users.find(u => u.email.trim().toLowerCase() === cleanEmail);
   
   if (found) {
-    if (firebaseUid) {
-      found.id = firebaseUid;
+    if (authUid) {
+      found.id = authUid;
     }
     // Update existing user with Google details
     found.fullName = found.fullName || fullName;
@@ -203,7 +203,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
   
   // Create a new user account
   const randId = Math.floor(1000 + Math.random() * 9000);
-  const id = firebaseUid || `BATO-CLI-${randId}`;
+  const id = authUid || `BATO-CLI-${randId}`;
   const inviteCode = `BATO-INV-${randId}`;
   
   const newUser: UserAccount = {
