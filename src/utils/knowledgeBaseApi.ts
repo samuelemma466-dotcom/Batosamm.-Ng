@@ -1,3 +1,4 @@
+import { supabase } from "./supabase";
 import { fetchWithRetry } from "./network";
 
 export interface KnowledgeArticle {
@@ -31,9 +32,19 @@ export interface KnowledgeBaseResponse {
   };
 }
 
+async function getStaffAuthorizationHeaders(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+  if (error || !accessToken) {
+    throw new Error("Please sign in with an authorized staff account.");
+  }
+  return { Authorization: `Bearer ${accessToken}` };
+}
+
 export async function fetchKnowledgeBase(): Promise<KnowledgeBaseResponse> {
   try {
-    const res = await fetchWithRetry("/api/knowledge-base", undefined, { maxRetries: 3, initialDelayMs: 400 });
+    const headers = await getStaffAuthorizationHeaders();
+    const res = await fetchWithRetry("/api/knowledge-base", { headers }, { maxRetries: 3, initialDelayMs: 400 });
     if (!res.ok) throw new Error("Failed to fetch knowledge base.");
     return await res.json();
   } catch (err) {
@@ -44,11 +55,12 @@ export async function fetchKnowledgeBase(): Promise<KnowledgeBaseResponse> {
 
 export async function saveKnowledgeArticle(article: Partial<KnowledgeArticle>): Promise<{ success: boolean; article?: KnowledgeArticle; error?: string }> {
   try {
+    const authorization = await getStaffAuthorizationHeaders();
     const res = await fetchWithRetry(
       "/api/knowledge-base/article",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...authorization, "Content-Type": "application/json" },
         body: JSON.stringify(article),
       },
       { maxRetries: 3, initialDelayMs: 500 }
@@ -62,10 +74,12 @@ export async function saveKnowledgeArticle(article: Partial<KnowledgeArticle>): 
 
 export async function deleteKnowledgeArticle(id: string): Promise<{ success: boolean; error?: string }> {
   try {
+    const authorization = await getStaffAuthorizationHeaders();
     const res = await fetchWithRetry(
       `/api/knowledge-base/article/${id}`,
       {
         method: "DELETE",
+        headers: authorization,
       },
       { maxRetries: 2, initialDelayMs: 500 }
     );
@@ -83,11 +97,12 @@ export async function ingestKnowledgeDocument(payload: {
   rawContent: string;
 }): Promise<{ success: boolean; ingestedCount?: number; message?: string }> {
   try {
+    const authorization = await getStaffAuthorizationHeaders();
     const res = await fetchWithRetry(
       "/api/knowledge-base/ingest",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...authorization, "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       },
       { maxRetries: 3, initialDelayMs: 600 }
@@ -101,9 +116,10 @@ export async function ingestKnowledgeDocument(payload: {
 
 export async function triggerSupabaseSync(): Promise<{ success: boolean; count?: number; message?: string; syncState?: any }> {
   try {
+    const authorization = await getStaffAuthorizationHeaders();
     const res = await fetchWithRetry(
       "/api/knowledge-base/sync",
-      { method: "POST" },
+      { method: "POST", headers: authorization },
       { maxRetries: 2, initialDelayMs: 500 }
     );
     return await res.json();
@@ -115,7 +131,8 @@ export async function triggerSupabaseSync(): Promise<{ success: boolean; count?:
 
 export async function getSupabaseSyncStatus(): Promise<{ success: boolean; syncState?: any; articlesCount?: number }> {
   try {
-    const res = await fetchWithRetry("/api/knowledge-base/sync-status");
+    const authorization = await getStaffAuthorizationHeaders();
+    const res = await fetchWithRetry("/api/knowledge-base/sync-status", { headers: authorization });
     return await res.json();
   } catch (err) {
     return { success: false };
