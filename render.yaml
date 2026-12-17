@@ -15,4 +15,6 @@ services:
         placeholder: "Enter your Supabase Project URL (optional)"
       - key: VITE_SUPABASE_ANON_KEY
         sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
         placeholder: "Enter your Supabase Anon Key (optional)"
