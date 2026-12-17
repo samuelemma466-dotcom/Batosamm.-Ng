@@ -261,34 +261,7 @@ export default function PrintHub() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Dynamic tracker state simulator
-  useEffect(() => {
-    if (!activeTracker) return;
-    if (activeTracker.progress >= 100) return;
-
-    const timer = setInterval(() => {
-      setActiveTracker((prev) => {
-        if (!prev) return null;
-        const nextProgress = prev.progress + 20;
-        let nextStatus: "Received" | "Processing" | "Ready" = "Received";
-
-        if (nextProgress >= 100) {
-          nextStatus = "Ready";
-        } else if (nextProgress >= 40) {
-          nextStatus = "Processing";
-        }
-
-        return {
-          ...prev,
-          progress: Math.min(100, nextProgress),
-          status: nextStatus
-        };
-      });
-    }, 1500); // 1.5 seconds per status hop
-
-    return () => clearInterval(timer);
-  }, [activeTracker]);
-
+  // Production progress is controlled by verified staff updates, never by a client-side timer.
   // Pricing engine calculations
   useEffect(() => {
     let ratePerPage = pricing.printMono; // Mono
@@ -704,7 +677,7 @@ export default function PrintHub() {
     setLoading(true);
     let finalFileName = fileName;
     
-    let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Manual Bank Transfer Ref: ${txnRef}]`;
+    let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Order reference: ${txnRef}; payment is awaiting verification]`;
     if (selectedBusiness) {
       finalInstructions += ` [Linked Registered CAC Business: ${selectedBusiness}]`;
     }
@@ -716,7 +689,7 @@ export default function PrintHub() {
           finalInstructions += ` [Supabase Cloud Storage URL: ${url}]`;
           console.log("Successfully uploaded to Supabase 'uploads' storage bucket:", url);
         } else {
-          console.warn("Storage upload failed, fallback to base64 or local tracking:", error);
+          throw new Error(`Your document could not be uploaded securely. The order was not submitted. ${error?.message || ""}`);
         }
       }
 
@@ -737,7 +710,9 @@ export default function PrintHub() {
         `• File Target: ${finalFileName}\n` +
         `${summaryString}\n` +
         `• Instructions: ${instructions || "No special requests."}\n` +
-        `• Cost Evaluation: $${totalCost.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${txnRef})\n\n` +
+        `• Estimated total: NGN ${(totalCost * pricing.nairaRate).toLocaleString()}\\n` +
+        `• Payment status: Awaiting verification. No payment has been confirmed.\\n` +
+        `• Order reference: ${txnRef}\\n\\n` +
         `Please process my document spooling immediately!`
       );
 
@@ -758,8 +733,11 @@ export default function PrintHub() {
         proofUrl: proofUrl || null
       } as any;
 
-      // Save order to both Supabase and LocalStorage
-      await createOrderInSupabase(newJob);
+      // A success screen is shown only after durable database persistence succeeds.
+      const savedOrder = await createOrderInSupabase(newJob);
+      if (!savedOrder.success) {
+        throw new Error("We could not save your order to the business database. Please try again; no order was confirmed.");
+      }
 
       // Trigger EmailJS notification alert to Admin
       await sendAdminAlert(
@@ -770,7 +748,7 @@ export default function PrintHub() {
       setPrintCompleted(true);
       setLoading(false);
 
-      // Activate real-time progress tracker simulation (Awaiting Approval > Processing > Ready)
+      // Initial state only. Production milestones are advanced by authorised staff, not simulated.
       setActiveTracker({
         id: ticketId,
         fileName: finalFileName,
@@ -823,9 +801,9 @@ export default function PrintHub() {
       return;
     }
 
-    // Direct Test Run Submission Mode (No Payment Gateway required)
-    const generatedRef = `DIRECT-TEST-PRN-${Math.floor(100000 + Math.random() * 900000)}`;
-    completePrintOrder(generatedRef);
+    // Create an order request only. This does not claim payment was made or verified.
+    const orderReference = `BATO-PRN-${ticketId}`;
+    void completePrintOrder(orderReference);
   };
 
   return (
@@ -839,7 +817,7 @@ export default function PrintHub() {
             Live Print & Job Configurator
           </h2>
           <p className="mt-4 font-sans text-xs sm:text-sm text-slate-500 leading-relaxed">
-            Configure dynamic print orders and lamination jobs step-by-step. Our high-precision system calculates rates instantly, builds a simulated physical card mockup on the clipboard, and tracks status.
+            Configure print, scan, design and finishing jobs step by step. Receive an order reference and follow genuine production updates from the Bato team.
           </p>
           
           {/* Web Share & Consultation Actions */}
