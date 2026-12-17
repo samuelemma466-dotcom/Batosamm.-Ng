@@ -269,18 +269,9 @@ export default function App() {
     };
   }, []);
 
-  // Auto-escalate isAdmin if authenticated Google user has admin/staff role
+  // Local profile data never grants staff access. Admin login sets this state only after Supabase role verification.
   useEffect(() => {
-    if (currentUser?.role === "admin") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "ADMIN");
-    } else if (currentUser?.role === "staff") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "STAFF");
-    } else if (!currentUser) {
-      setIsAdmin(false);
-      localStorage.removeItem("bato_user_role");
-    } else {
+    if (!currentUser) {
       setIsAdmin(false);
       localStorage.removeItem("bato_user_role");
     }

@@ -55,7 +55,7 @@ import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
 import DepositReviewPanel from "./DepositReviewPanel";
-import { savePrintPricing } from "../utils/printPricing";
+import { savePrintPricing, fetchPrintPricing } from "../utils/printPricing";
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -471,6 +471,24 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     window.dispatchEvent(new Event("bato_sam_keys_updated"));
     showToast("System settings and pricing rates saved successfully!");
   };
+
+  useEffect(() => {
+    let active = true;
+    void fetchPrintPricing().then((config) => {
+      if (!active || !config) return;
+      setCacBusNameInput(config.cacBusinessName);
+      setCacLtdInput(config.cacLtd);
+      setCacNgoInput(config.cacNgo);
+      setPrintMonoInput(config.printMono);
+      setPrintColorInput(config.printColor);
+      setFinishSpiralInput(config.finishSpiral);
+      setFinishHardbackInput(config.finishHardback);
+      setFinishLaminatingInput(config.finishLaminating);
+      setFinishStaplingInput(config.finishStapling);
+      setNairaRateInput(config.nairaRate);
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleNotifyCustomer = async (job: JobItem) => {
     const title = "Your Bato Sam job is ready!";
