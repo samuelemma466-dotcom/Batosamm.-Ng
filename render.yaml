@@ -12,9 +12,13 @@ services:
         placeholder: "Enter your Google Gemini API Key"
       - key: VITE_SUPABASE_URL
         sync: false
-        placeholder: "Enter your Supabase Project URL (optional)"
+        placeholder: "Required: https://YOUR_PROJECT.supabase.co"
       - key: VITE_SUPABASE_ANON_KEY
         sync: false
+        placeholder: "Required: Supabase publishable/anon key (safe for browser use with RLS)"
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-        placeholder: "Enter your Supabase Anon Key (optional)"
+        placeholder: "Required: server-only service role secret. Never use a VITE_ prefix."
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+        placeholder: "Firebase web API key restricted to your production domains and Firebase APIs."
