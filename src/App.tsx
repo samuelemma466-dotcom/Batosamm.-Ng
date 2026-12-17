@@ -36,7 +36,7 @@ import NotFoundView from "./components/NotFoundView";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
-import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
+import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from "./utils/firebase";
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
 import { cleanupCompletedJobsOlderThan48Hours } from "./utils/localStorage";
 import { Loader2, WifiOff, RefreshCw, Signal, ShieldAlert, Wifi } from "lucide-react";
@@ -416,13 +416,31 @@ export default function App() {
     setShowAdminLoginOverlay(true);
   };
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
+    try {
+      await Promise.all([
+        supabase.auth.signOut(),
+        firebaseAuth ? firebaseSignOut(firebaseAuth) : Promise.resolve(),
+      ]);
+    } catch (error) {
+      console.warn("Session cleanup encountered an error during admin logout.");
+    }
     setIsAdmin(false);
     localStorage.removeItem("bato_user_role");
+    localStorage.removeItem("bato_sam_current_user");
+    setCurrentUser(null);
     changeTab("home");
   };
 
-  const handleUserLogout = () => {
+  const handleUserLogout = async () => {
+    try {
+      await Promise.all([
+        supabase.auth.signOut(),
+        firebaseAuth ? firebaseSignOut(firebaseAuth) : Promise.resolve(),
+      ]);
+    } catch (error) {
+      console.warn("Session cleanup encountered an error during logout.");
+    }
     logoutUser();
     setIsAdmin(false);
     localStorage.removeItem("bato_user_role");
