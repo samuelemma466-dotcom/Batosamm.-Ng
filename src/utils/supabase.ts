@@ -9,6 +9,7 @@ export const DEFAULT_URL = config.supabaseUrl;
 export const DEFAULT_KEY = config.supabaseKey;
 
 function createMockQueryBuilder() {
+  const unavailable = new Error("Supabase service is unavailable. No changes were saved.");
   const builder: any = {
     select: () => builder,
     insert: () => builder,
@@ -31,35 +32,36 @@ function createMockQueryBuilder() {
     order: () => builder,
     limit: () => builder,
     offset: () => builder,
-    single: async () => ({ data: null, error: null }),
-    maybeSingle: async () => ({ data: null, error: null }),
-    then: (resolve: any) => resolve({ data: [], error: null })
+    single: async () => ({ data: null, error: unavailable }),
+    maybeSingle: async () => ({ data: null, error: unavailable }),
+    then: (resolve: any, reject: any) => Promise.resolve({ data: null, error: unavailable }).then(resolve, reject)
   };
   return builder;
 }
 
 function createFallbackSupabaseClient() {
+  const unavailable = new Error("Supabase service is unavailable. Sign-in, uploads and database changes are disabled.");
   return {
     auth: {
-      getSession: async () => ({ data: { session: null }, error: null }),
+      getSession: async () => ({ data: { session: null }, error: unavailable }),
+      getUser: async () => ({ data: { user: null }, error: unavailable }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
-      signInWithOAuth: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
-      signOut: async () => ({ error: null }),
-      signInWithPassword: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
-      signUp: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
+      signInWithOAuth: async () => ({ data: null, error: unavailable }),
+      signOut: async () => ({ error: unavailable }),
+      signInWithPassword: async () => ({ data: null, error: unavailable }),
+      signUp: async () => ({ data: null, error: unavailable })
     },
     from: () => createMockQueryBuilder(),
+    rpc: async () => ({ data: null, error: unavailable }),
     storage: {
       from: () => ({
-        upload: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
+        upload: async () => ({ data: null, error: unavailable }),
+        createSignedUrl: async () => ({ data: null, error: unavailable }),
         getPublicUrl: () => ({ data: { publicUrl: "" } }),
-      }),
-    },
-    channel: () => ({
-      on: () => ({
-        subscribe: () => {}
+        remove: async () => ({ data: null, error: unavailable })
       })
-    }),
+    },
+    channel: () => ({ on: () => ({ subscribe: () => ({ unsubscribe: () => {} }) }) }),
     removeChannel: () => {}
   };
 }
