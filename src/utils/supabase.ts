@@ -286,17 +286,15 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
       });
     }
 
-    if (userMap.size === 0) {
-      return getStoredUsers();
-    }
+    if (userMap.size === 0) return [];
 
     const mappedUsers: any[] = Array.from(userMap.values()).map((u: any) => ({
-      id: u.id || `BATO-CLI-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: u.id,
       fullName: u.full_name || u.fullName || u.email?.split("@")[0] || "Registered Client",
       email: u.email || "",
-      phone: u.phone || "Google Auth",
+      phone: u.phone || "",
       studentId: u.student_id || u.studentId,
-      inviteCode: u.invite_code || u.inviteCode || `BATO-INV-${Math.floor(1000 + Math.random() * 9000)}`,
+      inviteCode: u.invite_code || u.inviteCode || "",
       referralCount: parseInt(u.referral_count || u.referralCount || "0") || 0,
       referredEmails: u.referred_emails || u.referredEmails || [],
       avatarUrl: u.avatar_url || u.avatarUrl || "",
@@ -304,18 +302,10 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
       role: u.role || "client",
       idType: u.id_type || u.idType,
       idNumber: u.id_number || u.idNumber,
-      address: u.address || "",
+      address: u.home_address || u.address || "",
       bio: u.bio || ""
     }));
 
-    // Merge local users so no unsynced local registration is lost
-    const localUsers = getStoredUsers();
-    localUsers.forEach(lu => {
-      const luEmail = (lu.email || "").toLowerCase().trim();
-      if (luEmail && !mappedUsers.some(mu => (mu.email || "").toLowerCase().trim() === luEmail)) {
-        mappedUsers.push(lu);
-      }
-    });
 
     if (typeof window !== "undefined") {
       localStorage.setItem("bato_sam_registered_users", JSON.stringify(mappedUsers));
