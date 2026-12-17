@@ -145,11 +145,8 @@ export async function uploadFileToSupabase(file: File): Promise<{ url: string | 
   }
 }
 
-// Save order/job to Supabase and fallback to LocalStorage
+// Save an order/job to the authoritative database before caching it on this device.
 export async function createOrderInSupabase(job: JobItem): Promise<{ success: boolean; data: any; error: any }> {
-  // Always save locally first so user session persists
-  saveJobLocal(job);
-
   try {
     // Map the JobItem schema to the Supabase orders table schema
     const orderPayload = {
@@ -203,6 +200,8 @@ export async function createOrderInSupabase(job: JobItem): Promise<{ success: bo
       return { success: false, data: null, error };
     }
 
+    // Cache only after the database confirms the insert. Local storage is not the source of truth.
+    saveJobLocal(job);
     return { success: true, data, error: null };
   } catch (err: any) {
     console.error("Failed to insert order in Supabase:", err);
