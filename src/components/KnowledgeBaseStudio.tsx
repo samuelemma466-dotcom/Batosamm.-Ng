@@ -176,9 +176,19 @@ export default function KnowledgeBaseStudio() {
     setSandboxResponse("");
 
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (sandboxMode === "staff") {
+        const { data, error } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (error || !accessToken) {
+          throw new Error("Please sign in with an authorized staff account to test staff mode.");
+        }
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           messages: [{ sender: "user", text: sandboxQuery }],
           mode: sandboxMode
