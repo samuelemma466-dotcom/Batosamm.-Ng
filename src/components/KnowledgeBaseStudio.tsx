@@ -1,3 +1,4 @@
+import { supabase } from "../utils/supabase";
 import React, { useState, useEffect } from "react";
 import {
   BookOpen,
@@ -140,6 +141,35 @@ export default function KnowledgeBaseStudio() {
     }
   };
 
+  const handleExportKnowledgeBase = async () => {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (error || !accessToken) {
+        throw new Error("Please sign in with an authorized staff account.");
+      }
+
+      const response = await fetch("/api/knowledge-base/export", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!response.ok) {
+        throw new Error("The knowledge-base export was not authorized.");
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "BATOSAM_Platform_Knowledge_Base.md";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(downloadUrl);
+    } catch (error: any) {
+      setStatusMessage({ type: "error", text: error.message || "Export failed." });
+    }
+  };
+
   const handleRunSandboxTest = async () => {
     if (!sandboxQuery.trim()) return;
     setIsSandboxTesting(true);
@@ -202,15 +232,14 @@ export default function KnowledgeBaseStudio() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <a
-              href="/api/knowledge-base/export"
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={handleExportKnowledgeBase}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white transition-all border border-zinc-600 cursor-pointer"
             >
               <Download className="h-4 w-4 text-emerald-400" />
               <span>Export Documentation</span>
-            </a>
+            </button>
             <button
               onClick={handleOpenNewArticle}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-100 text-xs font-black text-black transition-all shadow-md cursor-pointer"
