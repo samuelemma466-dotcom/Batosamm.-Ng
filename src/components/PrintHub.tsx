@@ -427,11 +427,16 @@ export default function PrintHub() {
     setValidationError("");
     const droppedFile = e.dataTransfer.files[0];
     if (droppedFile) {
+      if (droppedFile.size > 50 * 1024 * 1024) {
+        setValidationError("This file is larger than the 50 MB upload limit. Please choose a smaller file.");
+        return;
+      }
       setFile(droppedFile);
       setFileName(droppedFile.name);
       setFileSize(droppedFile.size);
-      const estPages = Math.max(1, Math.floor((droppedFile.size % 250) + 1));
-      setPageCount(estPages);
+      // File size is not a reliable way to determine document page count.
+      // Keep the quote at one page until the customer enters the actual count.
+      setPageCount(1);
       processFileForEnhancement(droppedFile);
     }
   };
@@ -440,11 +445,17 @@ export default function PrintHub() {
     setValidationError("");
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
+      if (selectedFile.size > 50 * 1024 * 1024) {
+        setValidationError("This file is larger than the 50 MB upload limit. Please choose a smaller file.");
+        e.target.value = "";
+        return;
+      }
       setFile(selectedFile);
       setFileName(selectedFile.name);
       setFileSize(selectedFile.size);
-      const estPages = Math.max(1, Math.floor((selectedFile.size % 250) + 1));
-      setPageCount(estPages);
+      // File size is not a reliable way to determine document page count.
+      // Keep the quote at one page until the customer enters the actual count.
+      setPageCount(1);
       processFileForEnhancement(selectedFile);
     }
   };
