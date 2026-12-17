@@ -31,7 +31,7 @@ export default function UserDashboard({ currentUser, onSelectService, onNavigate
   ];
 
   const shortcuts = [
-    { label: "My wallet", detail: "Deposits and account activity", icon: Wallet, tab: "wallet" },
+    { label: "My records", detail: "Orders, receipts and documents", icon: Wallet, tab: "wallet" },
     { label: "My documents", detail: "Orders, files and receipts", icon: FolderOpen, tab: "wallet" },
     { label: "Track an order", detail: "Check your print progress", icon: Clock3, tab: "track" },
     { label: "Account settings", detail: "Profile and contact details", icon: Settings2, tab: "profile" },
@@ -49,7 +49,7 @@ export default function UserDashboard({ currentUser, onSelectService, onNavigate
             </div>
             <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}, {firstName}.</h1>
             <p className="mt-3 max-w-lg text-sm leading-6 text-white/65">
-              Everything you need to manage your print orders, deposits, documents and services — in one place.
+              Your print orders, documents, account details and services — organised in one place.
             </p>
           </div>
           <button onClick={() => onNavigateToTab?.("profile")} className="inline-flex items-center gap-2 self-start rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/15 sm:self-auto">
@@ -88,8 +88,8 @@ export default function UserDashboard({ currentUser, onSelectService, onNavigate
       </section>
 
       <section className="rounded-[24px] border border-zinc-200/80 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"><ShieldCheck className="h-5 w-5" /></span><div><h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Your account, clearly organised</h2><p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Use your wallet to review deposits and payment status. Only verified funds should be available for printing.</p></div></div>
-        <div className="mt-5 flex flex-wrap gap-3"><button onClick={() => onNavigateToTab?.("wallet")} className="rounded-xl bg-[#171717] px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900">Open my wallet</button><button onClick={() => onNavigateToTab?.("track")} className="rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:border-amber-400 dark:border-zinc-700 dark:text-zinc-200">Track an order</button></div>
+        <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"><ShieldCheck className="h-5 w-5" /></span><div><h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Your account, clearly organised</h2><p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Your document area keeps order records and receipts together. The separate deposit wallet will be enabled after its secure ledger is connected.</p></div></div>
+        <div className="mt-5 flex flex-wrap gap-3"><button onClick={() => onNavigateToTab?.("wallet")} className="rounded-xl bg-[#171717] px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900">View my records</button><button onClick={() => onNavigateToTab?.("track")} className="rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:border-amber-400 dark:border-zinc-700 dark:text-zinc-200">Track an order</button></div>
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">

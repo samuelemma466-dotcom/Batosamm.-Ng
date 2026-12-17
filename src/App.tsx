@@ -102,14 +102,7 @@ export default function App() {
   const [showGlobalProof, setShowGlobalProof] = useState(false);
   const [showGlobalPrepress, setShowGlobalPrepress] = useState(false);
   const [showGlobalSignOff, setShowGlobalSignOff] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(() => {
-    try {
-      const role = localStorage.getItem("bato_user_role");
-      return role === "ADMIN" || role === "STAFF";
-    } catch (e) {
-      return false;
-    }
-  });
+  const [isAdmin, setIsAdmin] = useState(false);
   const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound">("home");
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<"terms" | "privacy">("terms");
@@ -284,10 +277,8 @@ export default function App() {
       setIsAdmin(true);
       localStorage.setItem("bato_user_role", "STAFF");
     } else if (!currentUser) {
-      const storedRole = localStorage.getItem("bato_user_role");
-      if (storedRole !== "ADMIN" && storedRole !== "STAFF") {
-        setIsAdmin(false);
-      }
+      setIsAdmin(false);
+      localStorage.removeItem("bato_user_role");
     } else {
       setIsAdmin(false);
       localStorage.removeItem("bato_user_role");
@@ -455,7 +446,7 @@ export default function App() {
           .eq("id", data.user.id)
           .single();
 
-        const role = profile?.role || data.user.user_metadata?.role || "user";
+        const role = profile?.role || "user";
 
         if (role === "admin" || role === "staff") {
           const uRole = role.toUpperCase(); // "ADMIN" or "STAFF"
@@ -484,27 +475,9 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      // Check stored registered accounts with admin/staff role
-      const storedUsers = getStoredUsers();
-      const matched = storedUsers.find(
-        (u) => (u.email.toLowerCase() === emailStr.toLowerCase() || u.fullName.toLowerCase() === emailStr.toLowerCase()) &&
-               (u.role === "admin" || u.role === "staff")
-      );
+      console.error("Administrative sign-in failed:", err);
+      setOverlayError("Unable to verify administrator access. Check your Supabase connection and credentials.");
 
-      if (matched) {
-        const uRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
-        localStorage.setItem("bato_user_role", uRole);
-        localStorage.setItem("bato_sam_current_user", JSON.stringify(matched));
-        window.dispatchEvent(new Event("bato_user_session_changed"));
-        
-        setIsAdmin(true);
-        setShowAdminLoginOverlay(false);
-        setOverlayError("");
-        changeTab("dashboard");
-        return;
-      }
-
-      setOverlayError("Invalid Administrative Credentials. Access denied.");
     }
   };
 

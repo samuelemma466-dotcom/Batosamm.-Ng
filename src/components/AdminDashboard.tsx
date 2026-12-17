@@ -411,7 +411,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const handleLogoutLocal = () => {
     setIsAuthenticated(false);
     setRole(null);
-    setAccessCode("");
+    setAdminPasswordInput("");
     setError("");
   };
 
