@@ -55,6 +55,7 @@ import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
 import DepositReviewPanel from "./DepositReviewPanel";
+import { savePrintPricing } from "../utils/printPricing";
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -440,7 +441,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     }
   };
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
     localStorage.setItem("bato_gemini_model", selectedModel);
@@ -453,8 +454,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     localStorage.setItem("vanguard_whatsapp_phone", cleaned);
     setCrmPhoneInput(cleaned);
 
-    // Save dynamic pricing configuration
-    savePricingConfig({
+    // Persist the authoritative price list in Supabase before updating the local display cache.
+    const pricingConfig = {
       cacBusinessName: Number(cacBusNameInput),
       cacLtd: Number(cacLtdInput),
       cacNgo: Number(cacNgoInput),
@@ -465,7 +466,13 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
       finishLaminating: Number(finishLaminatingInput),
       finishStapling: Number(finishStaplingInput),
       nairaRate: Number(nairaRateInput)
-    });
+    };
+    const pricingSave = await savePrintPricing(pricingConfig);
+    if (!pricingSave.success) {
+      showToast(pricingSave.error?.message || "Could not save authoritative pricing to Supabase.", "error");
+      return;
+    }
+    savePricingConfig(pricingConfig);
     
     // Dispatch event to sync any listening components
     window.dispatchEvent(new Event("vanguard_whatsapp_phone_updated"));

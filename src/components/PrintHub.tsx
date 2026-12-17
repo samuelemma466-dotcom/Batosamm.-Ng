@@ -31,6 +31,7 @@ import { saveJob, getStoredJobs } from "../utils/localStorage";
 import { PaymentReceipt } from "./PaymentReceipt";
 import { uploadFileToSupabase, placePrintOrderWithWallet, getWalletBalance, sendAdminAlert, fetchOrdersFromSupabase } from "../utils/supabase";
 import { getPricingConfig } from "../utils/pricingConfig";
+import { fetchPrintPricing } from "../utils/printPricing";
 import { enhanceDocumentImage } from "../utils/imageEnhancer";
 import PrintPriceCalculator from "./PrintPriceCalculator";
 import ProductionDiscussionRoom from "./ProductionDiscussionRoom";
@@ -175,11 +176,17 @@ export default function PrintHub() {
   const [pricing, setPricing] = useState(getPricingConfig());
 
   useEffect(() => {
-    const handlePricesUpdated = () => {
-      setPricing(getPricingConfig());
+    const loadAuthoritativePricing = async () => {
+      const serverPricing = await fetchPrintPricing();
+      setPricing(serverPricing || getPricingConfig());
     };
-    window.addEventListener("bato_prices_updated", handlePricesUpdated);
-    return () => window.removeEventListener("bato_prices_updated", handlePricesUpdated);
+    void loadAuthoritativePricing();
+    window.addEventListener("bato_prices_updated", loadAuthoritativePricing);
+    window.addEventListener("bato_user_session_changed", loadAuthoritativePricing);
+    return () => {
+      window.removeEventListener("bato_prices_updated", loadAuthoritativePricing);
+      window.removeEventListener("bato_user_session_changed", loadAuthoritativePricing);
+    };
   }, []);
 
   useEffect(() => {
@@ -740,7 +747,18 @@ export default function PrintHub() {
         jobType,
         fileName: fileName || "Document_Project.pdf",
         pages: pageCount,
+        quantity,
         colorMode: `${colorMode} (${sides})`,
+        printColorMode: colorMode,
+        sides,
+        paperWeight,
+        paperSize,
+        scanResolution,
+        designResolution,
+        designBleed,
+        designColorOverlay,
+        typingTemplate,
+        deliveryMethod,
         finishing,
         instructions: finalInstructions,
         totalCost,
