@@ -177,3 +177,74 @@ body {
     display: none !important;
   }
 }
+
+
+/* BATO RELEASE VISUAL SYSTEM — sharper surfaces, warmer light mode, clearer focus */
+:root {
+  color-scheme: light;
+  --bato-ink: #171717;
+  --bato-muted: #686868;
+  --bato-paper: #f4f2ed;
+  --bato-surface: #ffffff;
+  --bato-line: rgba(23, 23, 23, 0.09);
+  --bato-gold: #b58a43;
+  --bato-gold-soft: #f4ead8;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--bato-paper);
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(181, 138, 67, 0.075), transparent 34rem),
+    linear-gradient(180deg, #faf9f6 0%, #f2f0eb 100%);
+  color: var(--bato-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  color: #171717;
+  background: rgba(181, 138, 67, 0.24);
+}
+
+:where(button, a, input, textarea, select, [role="button"]):focus-visible {
+  outline: 2px solid var(--bato-gold) !important;
+  outline-offset: 3px;
+}
+
+:where(input, textarea, select) {
+  border-color: rgba(23, 23, 23, 0.15);
+  border-radius: 0.85rem;
+}
+
+:where(button, a) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dark {
+  color-scheme: dark;
+  --bato-paper: #0b0b0c;
+  --bato-surface: #141416;
+  --bato-line: rgba(255, 255, 255, 0.1);
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(181, 138, 67, 0.09), transparent 34rem),
+    #0b0b0c;
+}
+
+.dark body {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(181, 138, 67, 0.09), transparent 34rem),
+    linear-gradient(180deg, #101011 0%, #09090a 100%) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

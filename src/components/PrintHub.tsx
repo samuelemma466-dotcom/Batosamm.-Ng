@@ -29,8 +29,9 @@ import {
 } from "lucide-react";
 import { saveJob, getStoredJobs } from "../utils/localStorage";
 import { PaymentReceipt } from "./PaymentReceipt";
-import { uploadFileToSupabase, createOrderInSupabase, uploadProofToSupabase, sendAdminAlert, fetchOrdersFromSupabase } from "../utils/supabase";
+import { uploadFileToSupabase, placePrintOrderWithWallet, getWalletBalance, sendAdminAlert, fetchOrdersFromSupabase } from "../utils/supabase";
 import { getPricingConfig } from "../utils/pricingConfig";
+import { fetchPrintPricing } from "../utils/printPricing";
 import { enhanceDocumentImage } from "../utils/imageEnhancer";
 import PrintPriceCalculator from "./PrintPriceCalculator";
 import ProductionDiscussionRoom from "./ProductionDiscussionRoom";
@@ -175,11 +176,17 @@ export default function PrintHub() {
   const [pricing, setPricing] = useState(getPricingConfig());
 
   useEffect(() => {
-    const handlePricesUpdated = () => {
-      setPricing(getPricingConfig());
+    const loadAuthoritativePricing = async () => {
+      const serverPricing = await fetchPrintPricing();
+      setPricing(serverPricing || getPricingConfig());
     };
-    window.addEventListener("bato_prices_updated", handlePricesUpdated);
-    return () => window.removeEventListener("bato_prices_updated", handlePricesUpdated);
+    void loadAuthoritativePricing();
+    window.addEventListener("bato_prices_updated", loadAuthoritativePricing);
+    window.addEventListener("bato_user_session_changed", loadAuthoritativePricing);
+    return () => {
+      window.removeEventListener("bato_prices_updated", loadAuthoritativePricing);
+      window.removeEventListener("bato_user_session_changed", loadAuthoritativePricing);
+    };
   }, []);
 
   useEffect(() => {
@@ -247,6 +254,8 @@ export default function PrintHub() {
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [proofError, setProofError] = useState("");
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [walletBalanceLoading, setWalletBalanceLoading] = useState(true);
 
   // Live Track Timeline Status State
   const [activeTracker, setActiveTracker] = useState<{
@@ -260,6 +269,18 @@ export default function PrintHub() {
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const refreshWalletBalance = async () => {
+      setWalletBalanceLoading(true);
+      const result = await getWalletBalance();
+      setWalletBalance(result.error ? null : result.balance);
+      setWalletBalanceLoading(false);
+    };
+    void refreshWalletBalance();
+    window.addEventListener("bato_user_session_changed", refreshWalletBalance);
+    return () => window.removeEventListener("bato_user_session_changed", refreshWalletBalance);
+  }, []);
 
   // Dynamic tracker state simulator
   useEffect(() => {
@@ -699,91 +720,80 @@ export default function PrintHub() {
     setCurrentStep((prev) => Math.max(1, prev - 1));
   };
 
-  // Complete Print order saving logic after successful payment verification
-  const completePrintOrder = async (txnRef: string, proofUrl?: string) => {
+  // Create the print order and debit the verified wallet in one database transaction.
+  const completePrintOrder = async () => {
     setLoading(true);
-    let finalFileName = fileName;
-    
-    let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Manual Bank Transfer Ref: ${txnRef}]`;
-    if (selectedBusiness) {
-      finalInstructions += ` [Linked Registered CAC Business: ${selectedBusiness}]`;
-    }
+    const amountNaira = Math.round(totalCost * pricing.nairaRate);
+    let finalFilePath: string | null = null;
+    const finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions || "No special requests."}${selectedBusiness ? ` [Linked Registered CAC Business: ${selectedBusiness}]` : ""}`;
 
     try {
       if (file) {
-        const { url, error } = await uploadFileToSupabase(file);
-        if (url && !error) {
-          finalInstructions += ` [Supabase Cloud Storage URL: ${url}]`;
-          console.log("Successfully uploaded to Supabase 'uploads' storage bucket:", url);
-        } else {
-          console.warn("Storage upload failed, fallback to base64 or local tracking:", error);
-        }
+        const upload = await uploadFileToSupabase(file);
+        if (upload.error || !upload.path) throw new Error(upload.error?.message || "Your document could not be uploaded securely. Please try again.");
+        finalFilePath = upload.path;
       }
 
       const phone = localStorage.getItem("vanguard_whatsapp_phone") || "2349043017213";
-      
-      const summaryString = 
-        `• Category: ${jobType}\n` +
-        `• Scope: ${pageCount} Pages • ${quantity} Copies • ${sides}\n` +
-        `• Color Mode: ${colorMode}\n` +
-        `• Binding Style: ${finishing}\n` +
-        `• Shipment Method: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Store Pick-up"}`;
-
+      const summaryString =
+        `• Category: ${jobType}\n• Scope: ${pageCount} Pages • ${quantity} Copies • ${sides}\n• Color Mode: ${colorMode}\n• Binding Style: ${finishing}\n• Shipment Method: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Store Pick-up"}`;
       const waText = encodeURIComponent(
-        `Hello, I just placed a Print Hub order. Job ID: #${ticketId}.\n\n` +
-        `Here are my details:\n` +
-        `• Customer: ${customerName}\n` +
-        `• Email: ${customerEmail}\n` +
-        `• File Target: ${finalFileName}\n` +
-        `${summaryString}\n` +
-        `• Instructions: ${instructions || "No special requests."}\n` +
-        `• Cost Evaluation: $${totalCost.toFixed(2)} USD (Paid via Bank Transfer - Ref: ${txnRef})\n\n` +
-        `Please process my document spooling immediately!`
+        `Hello, I just placed a print order with Bato Sam. Job ID: #${ticketId}.\n\n• Customer: ${customerName}\n• Email: ${customerEmail}\n• File: ${fileName}\n${summaryString}\n• Instructions: ${instructions || "No special requests."}\n• Paid from verified Bato Wallet: ₦${amountNaira.toLocaleString("en-NG")}\n\nPlease confirm the production queue.`
       );
 
       const newJob = {
         id: ticketId,
         type: "PRINT_ORDER" as const,
         jobType,
-        fileName: finalFileName || "Document_Project.pdf",
+        fileName: fileName || "Document_Project.pdf",
         pages: pageCount,
+        quantity,
         colorMode: `${colorMode} (${sides})`,
+        printColorMode: colorMode,
+        sides,
+        paperWeight,
+        paperSize,
+        scanResolution,
+        designResolution,
+        designBleed,
+        designColorOverlay,
+        typingTemplate,
+        deliveryMethod,
         finishing,
         instructions: finalInstructions,
         totalCost,
+        amountNaira,
         status: "Pending",
-        paymentRef: txnRef,
+        paymentMethod: "Bato Wallet",
+        paymentRef: `WALLET-${ticketId}`,
+        paymentStatus: "paid_from_wallet",
         timestamp: new Date().toISOString(),
         whatsappMessage: `https://wa.me/${phone}?text=${waText}`,
-        proofUrl: proofUrl || null
+        filePath: finalFilePath
       } as any;
 
-      // Save order to both Supabase and LocalStorage
-      await createOrderInSupabase(newJob);
+      const payment = await placePrintOrderWithWallet({
+        orderRef: ticketId, customerName, filePath: finalFilePath, amountNaira, details: newJob
+      });
+      if (payment.error) {
+        const message = String(payment.error.message || payment.error);
+        if (message.includes("INSUFFICIENT_FUNDS")) {
+          throw new Error("Your wallet balance is too low for this print job. Add funds in My Records and wait for deposit verification.");
+        }
+        throw payment.error;
+      }
 
-      // Trigger EmailJS notification alert to Admin
-      await sendAdminAlert(
-        `New print order awaiting payment verification! ID: #${ticketId}, Customer: ${customerName}, Amount: NGN ${(totalCost * pricing.nairaRate).toLocaleString()}`
-      );
-
+      setWalletBalance(payment.balance);
+      saveJob(newJob);
+      await sendAdminAlert(`New paid DocuPrint order #${ticketId}. Customer: ${customerName}. Wallet debit: NGN ${amountNaira.toLocaleString("en-NG")}.`);
       setPrintReceipt(newJob);
       setPrintCompleted(true);
       setLoading(false);
-
-      // Activate real-time progress tracker simulation (Awaiting Approval > Processing > Ready)
-      setActiveTracker({
-        id: ticketId,
-        fileName: finalFileName,
-        status: "Awaiting Approval",
-        progress: 10,
-        type: jobType
-      });
-
-      // Launch automated WhatsApp communication channel
+      setActiveTracker({ id: ticketId, fileName, status: "Awaiting Approval", progress: 10, type: jobType });
       window.open(`https://wa.me/${phone}?text=${waText}`, "_blank");
-
-    } catch (err) {
-      console.error("Error submitting job:", err);
+    } catch (err: any) {
+      console.error("Wallet print checkout failed:", err);
+      setValidationError(err?.message || "We could not complete the wallet payment. Please try again.");
       setLoading(false);
     }
   };
@@ -793,10 +803,10 @@ export default function PrintHub() {
     e.preventDefault();
     setValidationError("");
 
-    // Check for logged-in user session first
-    const hasSession = localStorage.getItem("bato_user_session");
-    if (!hasSession) {
+    // Supabase wallet balance is only available for an authenticated customer session.
+    if (walletBalance === null) {
       window.dispatchEvent(new Event("bato_require_auth"));
+      setValidationError("Please sign in to your Bato account before submitting a print order.");
       return;
     }
 
@@ -823,9 +833,15 @@ export default function PrintHub() {
       return;
     }
 
-    // Direct Test Run Submission Mode (No Payment Gateway required)
-    const generatedRef = `DIRECT-TEST-PRN-${Math.floor(100000 + Math.random() * 900000)}`;
-    completePrintOrder(generatedRef);
+    if (walletBalance === null) {
+      setValidationError("Your Bato Wallet is unavailable. Sign in again and refresh before placing this order.");
+      return;
+    }
+    if (walletBalance < Math.round(totalCost * pricing.nairaRate)) {
+      setValidationError("Insufficient verified wallet funds. Add money in My Records and wait for deposit approval before printing.");
+      return;
+    }
+    completePrintOrder();
   };
 
   return (
@@ -2168,13 +2184,14 @@ export default function PrintHub() {
                     </div>
                   )}
 
-                  {/* Submission Channel Notice */}
-                  <div className="bg-emerald-500/10 p-3 rounded-[16px] border border-emerald-500/20 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Free Direct Print Order Submission</span>
+                  {/* Verified wallet checkout */}
+                  <div className="bg-amber-500/10 p-4 rounded-[16px] border border-amber-500/25 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">Bato Wallet Checkout</span>
+                      <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">{walletBalanceLoading ? "Checking balance…" : walletBalance === null ? "Unavailable" : `Available: ₦${walletBalance.toLocaleString("en-NG")}`}</span>
                     </div>
-                    <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">No Fee Required</span>
+                    <p className="text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">This print order is charged only against funds already verified and credited to your Bato Wallet. Pending deposits cannot be spent.</p>
+                    <p className="text-xs font-bold text-zinc-900 dark:text-white">Order total: ₦{Math.round(totalCost * pricing.nairaRate).toLocaleString("en-NG")}</p>
                   </div>
 
                   <div className="rounded-[24px] border border-slate-100 bg-slate-50/50 p-4 space-y-2 text-slate-600 font-semibold text-xs">

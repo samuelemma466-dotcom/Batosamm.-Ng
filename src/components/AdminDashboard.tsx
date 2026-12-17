@@ -50,10 +50,11 @@ import {
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getPricingConfig, savePricingConfig } from "../utils/pricingConfig";
-import { BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
+import DepositReviewPanel from "./DepositReviewPanel";
+import { savePrintPricing, fetchPrintPricing } from "../utils/printPricing";
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -171,7 +172,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   };
 
   // Custom Admin Panels & Integration Settings
-  const [adminTab, setAdminTab] = useState<"pipelines" | "analytics" | "settings">("pipelines");
+  const [adminTab, setAdminTab] = useState<"pipelines" | "deposits" | "analytics" | "settings">("pipelines");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [crmPhoneInput, setCrmPhoneInput] = useState("2349043017213");
@@ -193,19 +194,15 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const [finishStaplingInput, setFinishStaplingInput] = useState(0.20);
   const [nairaRateInput, setNairaRateInput] = useState(1500);
 
-  const activeStaff = [
-    ...registeredUsers.filter((u) => u.role === "staff"),
-    { id: "SIM-STAFF-1", fullName: "Chidi Okafor (Fulfillment)" },
-    { id: "SIM-STAFF-2", fullName: "Aminu Yusuf (CAC Desk)" }
-  ];
+  const activeStaff = registeredUsers.filter((u) => u.role === "staff");
 
   const loadJobs = async () => {
-    // Immediate local state render
-    setJobs(getStoredJobs());
+    // Load operational records only from authenticated Supabase queries.
+    setJobs([]);
+    setRegisteredUsers([]);
     setAnalytics(getAdminAnalytics());
-    setRegisteredUsers(getStoredUsers());
 
-    // Live remote sync from Supabase & Firebase user profiles
+    // Live remote sync from Supabase profiles and orders
     try {
       const { fetchOrdersFromSupabase, fetchUsersFromSupabase } = await import("../utils/supabase");
       const [remoteJobs, remoteUsers] = await Promise.all([
@@ -213,12 +210,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
         fetchUsersFromSupabase()
       ]);
 
-      if (remoteJobs && Array.isArray(remoteJobs) && remoteJobs.length > 0) {
-        setJobs(remoteJobs);
-      }
-      if (remoteUsers && Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-        setRegisteredUsers(remoteUsers);
-      }
+      setJobs(Array.isArray(remoteJobs) ? remoteJobs : []);
+      setRegisteredUsers(Array.isArray(remoteUsers) ? remoteUsers : []);
     } catch (err) {
       console.warn("Live Supabase sync in AdminDashboard:", err);
     }
@@ -411,7 +404,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const handleLogoutLocal = () => {
     setIsAuthenticated(false);
     setRole(null);
-    setAccessCode("");
+    setAdminPasswordInput("");
     setError("");
   };
 
@@ -439,9 +432,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     }
   };
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
     localStorage.setItem("bato_gemini_model", selectedModel);
     
     const cleaned = crmPhoneInput.replace(/\D/g, "");
@@ -452,8 +444,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
     localStorage.setItem("vanguard_whatsapp_phone", cleaned);
     setCrmPhoneInput(cleaned);
 
-    // Save dynamic pricing configuration
-    savePricingConfig({
+    // Persist the authoritative price list in Supabase before updating the local display cache.
+    const pricingConfig = {
       cacBusinessName: Number(cacBusNameInput),
       cacLtd: Number(cacLtdInput),
       cacNgo: Number(cacNgoInput),
@@ -464,13 +456,37 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
       finishLaminating: Number(finishLaminatingInput),
       finishStapling: Number(finishStaplingInput),
       nairaRate: Number(nairaRateInput)
-    });
+    };
+    const pricingSave = await savePrintPricing(pricingConfig);
+    if (!pricingSave.success) {
+      showToast(pricingSave.error?.message || "Could not save authoritative pricing to Supabase.", "error");
+      return;
+    }
+    savePricingConfig(pricingConfig);
     
     // Dispatch event to sync any listening components
     window.dispatchEvent(new Event("vanguard_whatsapp_phone_updated"));
     window.dispatchEvent(new Event("bato_sam_keys_updated"));
     showToast("System settings and pricing rates saved successfully!");
   };
+
+  useEffect(() => {
+    let active = true;
+    void fetchPrintPricing().then((config) => {
+      if (!active || !config) return;
+      setCacBusNameInput(config.cacBusinessName);
+      setCacLtdInput(config.cacLtd);
+      setCacNgoInput(config.cacNgo);
+      setPrintMonoInput(config.printMono);
+      setPrintColorInput(config.printColor);
+      setFinishSpiralInput(config.finishSpiral);
+      setFinishHardbackInput(config.finishHardback);
+      setFinishLaminatingInput(config.finishLaminating);
+      setFinishStaplingInput(config.finishStapling);
+      setNairaRateInput(config.nairaRate);
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleNotifyCustomer = async (job: JobItem) => {
     const title = "Your Bato Sam job is ready!";
@@ -723,6 +739,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             <div className="flex border-b border-zinc-200/50 pb-1 gap-2 overflow-x-auto scrollbar-none select-none">
               {[
                 { id: "pipelines", label: "Pipeline Queue", count: filteredJobs.length },
+                ...(role === "ADMIN" || role === "STAFF" ? [
+                  { id: "deposits", label: "Deposit Verification", count: null }
+                ] : []),
                 ...(role === "ADMIN" ? [
                   { id: "analytics", label: "Visitor Analytics & Users", count: registeredUsers.length },
                   { id: "settings", label: "System Settings", count: null }
@@ -1322,6 +1341,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             )}
 
             {/* TAB CONTENT: ANALYTICS & USER MANAGEMENT */}
+            {adminTab === "deposits" && ( <DepositReviewPanel /> )}
+
             {adminTab === "analytics" && (
               <div className="space-y-8 animate-in fade-in duration-300">
                 {/* Metrics Dashboard Grid */}
@@ -1629,7 +1650,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                       <span className="text-xs font-black uppercase tracking-wider">All API Credentials Secured in Codebase</span>
                     </div>
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans">
-                      To protect operational integrity and prevent unauthorized key extraction, all active system credentials (Google Gemini AI Engine, Supabase Data Store, Firebase Gateway) are compiled directly into the application codebase. Manual credential entry and key displays are disabled in this portal.
+                      To protect operational integrity and prevent unauthorized key extraction, all active system credentials (Google Gemini AI Engine and Supabase Auth/Data Store) are compiled directly into the application codebase. Manual credential entry and key displays are disabled in this portal.
                     </p>
                     <div className="flex items-center gap-2 pt-1 font-mono text-[10px] text-emerald-700 font-bold">
                       <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />

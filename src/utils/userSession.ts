@@ -171,25 +171,25 @@ export function incrementLiveShares() {
   window.dispatchEvent(new Event("bato_analytics_updated"));
 }
 
-export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, firebaseUid?: string): UserAccount {
+export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, authUid?: string, authProvider: string = "google"): UserAccount {
   const users = getStoredUsers();
   const cleanEmail = email.trim().toLowerCase();
   
-  // Set role as admin if developer samuelemma466@gmail.com, otherwise client
-  const defaultRole = (cleanEmail === "samuelemma466@gmail.com") ? "admin" : "client";
+  // Roles must be granted by trusted server-side profile records, never by email or browser input.
+  const defaultRole = "client";
   
   // See if there's already a user with this email
   let found = users.find(u => u.email.trim().toLowerCase() === cleanEmail);
   
   if (found) {
-    if (firebaseUid) {
-      found.id = firebaseUid;
+    if (authUid) {
+      found.id = authUid;
     }
     // Update existing user with Google details
     found.fullName = found.fullName || fullName;
     found.avatarUrl = avatarUrl;
-    found.isGoogleUser = true;
-    found.role = found.role || defaultRole;
+    found.isGoogleUser = authProvider === "google";
+    found.role = defaultRole;
     
     localStorage.setItem("bato_sam_registered_users", JSON.stringify(users));
     localStorage.setItem("bato_sam_current_user", JSON.stringify(found));
@@ -203,7 +203,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
   
   // Create a new user account
   const randId = Math.floor(1000 + Math.random() * 9000);
-  const id = firebaseUid || `BATO-CLI-${randId}`;
+  const id = authUid || `BATO-CLI-${randId}`;
   const inviteCode = `BATO-INV-${randId}`;
   
   const newUser: UserAccount = {
@@ -215,7 +215,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
     referralCount: 0,
     referredEmails: [],
     avatarUrl,
-    isGoogleUser: true,
+    isGoogleUser: authProvider === "google",
     role: defaultRole
   };
 

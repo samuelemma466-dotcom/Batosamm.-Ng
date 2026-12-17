@@ -9,6 +9,7 @@ export const DEFAULT_URL = config.supabaseUrl;
 export const DEFAULT_KEY = config.supabaseKey;
 
 function createMockQueryBuilder() {
+  const unavailable = new Error("Supabase service is unavailable. No changes were saved.");
   const builder: any = {
     select: () => builder,
     insert: () => builder,
@@ -31,35 +32,36 @@ function createMockQueryBuilder() {
     order: () => builder,
     limit: () => builder,
     offset: () => builder,
-    single: async () => ({ data: null, error: null }),
-    maybeSingle: async () => ({ data: null, error: null }),
-    then: (resolve: any) => resolve({ data: [], error: null })
+    single: async () => ({ data: null, error: unavailable }),
+    maybeSingle: async () => ({ data: null, error: unavailable }),
+    then: (resolve: any, reject: any) => Promise.resolve({ data: null, error: unavailable }).then(resolve, reject)
   };
   return builder;
 }
 
 function createFallbackSupabaseClient() {
+  const unavailable = new Error("Supabase service is unavailable. Sign-in, uploads and database changes are disabled.");
   return {
     auth: {
-      getSession: async () => ({ data: { session: null }, error: null }),
+      getSession: async () => ({ data: { session: null }, error: unavailable }),
+      getUser: async () => ({ data: { user: null }, error: unavailable }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
-      signInWithOAuth: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
-      signOut: async () => ({ error: null }),
-      signInWithPassword: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
-      signUp: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
+      signInWithOAuth: async () => ({ data: null, error: unavailable }),
+      signOut: async () => ({ error: unavailable }),
+      signInWithPassword: async () => ({ data: null, error: unavailable }),
+      signUp: async () => ({ data: null, error: unavailable })
     },
     from: () => createMockQueryBuilder(),
+    rpc: async () => ({ data: null, error: unavailable }),
     storage: {
       from: () => ({
-        upload: async () => ({ data: null, error: new Error("Supabase service unavailable.") }),
+        upload: async () => ({ data: null, error: unavailable }),
+        createSignedUrl: async () => ({ data: null, error: unavailable }),
         getPublicUrl: () => ({ data: { publicUrl: "" } }),
-      }),
-    },
-    channel: () => ({
-      on: () => ({
-        subscribe: () => {}
+        remove: async () => ({ data: null, error: unavailable })
       })
-    }),
+    },
+    channel: () => ({ on: () => ({ subscribe: () => ({ unsubscribe: () => {} }) }) }),
     removeChannel: () => {}
   };
 }
@@ -114,180 +116,89 @@ export async function testSupabaseConnection(): Promise<boolean> {
   }
 }
 
-// Storage direct upload to 'uploads' bucket
-export async function uploadFileToSupabase(file: File): Promise<{ url: string | null; error: any }> {
+// Upload customer documents into a private, per-user Storage folder.
+export async function uploadFileToSupabase(file: File): Promise<{ url: string | null; path: string | null; error: any }> {
   try {
-    const cleanFileName = file.name.replace(/[^a-zA-Z0-9.]/g, "_");
-    const fileExt = cleanFileName.split(".").pop();
-    const fileName = `${Math.random().toString(36).substring(2, 10)}_${Date.now()}.${fileExt}`;
-    const filePath = `${fileName}`;
-
-    const { data, error } = await supabase.storage
-      .from("uploads")
-      .upload(filePath, file, {
-        cacheControl: "3600",
-        upsert: false,
-      });
-
-    if (error) {
-      console.warn("Supabase upload error, attempting base64 data-URL payload fallback:", error);
-      return { url: null, error };
-    }
-
-    const { data: { publicUrl } } = supabase.storage
-      .from("uploads")
-      .getPublicUrl(filePath);
-
-    return { url: publicUrl, error: null };
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) throw new Error("Sign in before uploading a document.");
+    const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${cleanFileName}`;
+    const filePath = `${authData.user.id}/${fileName}`;
+    const { error } = await supabase.storage.from("customer-files").upload(filePath, file, {
+      cacheControl: "3600", upsert: false
+    });
+    if (error) return { url: null, path: null, error };
+    const { data: signed, error: signedError } = await supabase.storage
+      .from("customer-files").createSignedUrl(filePath, 60 * 60);
+    if (signedError) return { url: null, path: filePath, error: signedError };
+    return { url: signed.signedUrl, path: filePath, error: null };
   } catch (err: any) {
-    console.error("General upload error:", err);
-    return { url: null, error: err };
+    console.error("Private customer upload failed:", err);
+    return { url: null, path: null, error: err };
   }
 }
 
-// Save order/job to Supabase and fallback to LocalStorage
+// Persist an authenticated customer's order using the verified orders schema.
 export async function createOrderInSupabase(job: JobItem): Promise<{ success: boolean; data: any; error: any }> {
-  // Always save locally first so user session persists
-  saveJobLocal(job);
-
   try {
-    // Map the JobItem schema to the Supabase orders table schema
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) throw new Error("Your session has expired. Sign in again before submitting an order.");
+    const customerName =
+      (job as any).fullName ||
+      (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("bato_sam_current_user") || "null")?.fullName : null) ||
+      "Bato Customer";
     const orderPayload = {
-      id: job.id,
-      type: job.type,
-      status: job.status,
-      timestamp: job.timestamp,
-      whatsapp_message: job.whatsappMessage,
-      // Map properties based on types
-      business_name: job.type === "CAC_REGISTRATION" ? job.businessName : null,
-      entity_type: job.type === "CAC_REGISTRATION" ? job.entityType : null,
-      industry: job.type === "CAC_REGISTRATION" ? job.industry : null,
-      job_type: job.type === "PRINT_ORDER" ? job.jobType : null,
-      file_name: job.type === "PRINT_ORDER" ? job.fileName : null,
-      pages: job.type === "PRINT_ORDER" ? job.pages : null,
-      color_mode: job.type === "PRINT_ORDER" ? job.colorMode : null,
-      finishing: job.type === "PRINT_ORDER" ? job.finishing : null,
-      total_cost: (job.type === "PRINT_ORDER" || job.type === "ACADEMY_ENROLLMENT" || job.type === "CAC_REGISTRATION") ? job.totalCost : null,
-      full_name: job.type === "ACADEMY_ENROLLMENT" ? job.fullName : null,
-      email: job.type === "ACADEMY_ENROLLMENT" ? job.email : null,
-      phone: job.type === "ACADEMY_ENROLLMENT" ? job.phone : null,
-      course: job.type === "ACADEMY_ENROLLMENT" ? job.course : null,
-      cac_data: job.type === "CAC_REGISTRATION" ? (job as any).cacData : null,
-      
-      // Extended student fields for Supabase table row compatibility
-      dob: job.type === "ACADEMY_ENROLLMENT" ? (job as any).dob : null,
-      gender: job.type === "ACADEMY_ENROLLMENT" ? (job as any).gender : null,
-      nationality: job.type === "ACADEMY_ENROLLMENT" ? (job as any).nationality : null,
-      address: job.type === "ACADEMY_ENROLLMENT" ? (job as any).address : null,
-      state_of_origin: job.type === "ACADEMY_ENROLLMENT" ? (job as any).stateOfOrigin : null,
-      lga: job.type === "ACADEMY_ENROLLMENT" ? (job as any).lga : null,
-      town: job.type === "ACADEMY_ENROLLMENT" ? (job as any).town : null,
-      religion: job.type === "ACADEMY_ENROLLMENT" ? (job as any).religion : null,
-      payment_option: job.type === "ACADEMY_ENROLLMENT" ? (job as any).paymentOption : null,
-
-      // Dual-schema parameters support (to map to profiles and orders tables)
-      customer_id: (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("bato_sam_current_user") || "null") : null)?.id || job.id,
-      service_type: job.type === "CAC_REGISTRATION" ? "CAC" : job.type === "PRINT_ORDER" ? "Printing" : "Academy",
+      owner_id: authData.user.id,
+      order_ref: job.id,
+      customer_name: customerName,
+      job_type: job.type,
+      file_url: (job as any).filePath || null,
+      status: job.status || "Pending",
+      amount: Number((job as any).amountNaira ?? job.totalCost ?? 0),
+      currency: "NGN",
+      payment_status: (job as any).paymentStatus || "awaiting_verification",
+      payment_reference: (job as any).paymentRef || null,
+      proof_path: (job as any).proofPath || null,
       details: job,
-      amount: job.totalCost || 5500,
-      proof_url: (job as any).proofUrl || null
+      updated_at: new Date().toISOString()
     };
-
-    const { data, error } = await supabase
-      .from("orders")
-      .insert([orderPayload])
-      .select();
-
-    if (error) {
-      console.warn("Could not save to Supabase 'orders' table (schema mismatch or missing table). LocalStorage was updated.", error);
-      return { success: false, data: null, error };
-    }
-
+    const { data, error } = await supabase.from("orders").insert(orderPayload).select().single();
+    if (error) return { success: false, data: null, error };
+    saveJobLocal(job);
     return { success: true, data, error: null };
   } catch (err: any) {
-    console.error("Failed to insert order in Supabase:", err);
+    console.error("Failed to persist order:", err);
     return { success: false, data: null, error: err };
   }
 }
 
-// Fetch orders from Supabase (merging with localStorage if database is unreachable)
+// Fetch only authorised orders; row-level security scopes customers to their own records.
 export async function fetchOrdersFromSupabase(): Promise<JobItem[]> {
   try {
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("timestamp", { ascending: false });
-
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) return [];
+    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false });
     if (error) {
-      console.warn("Could not query Supabase 'orders' table. Returning local storage backup.", error);
-      return getStoredJobs();
+      console.error("Could not fetch authorised orders from Supabase:", error);
+      return [];
     }
-
-    if (!data || data.length === 0) {
-      return getStoredJobs();
-    }
-
-    // Map database payload back to frontend JobItem[]
-    const mappedJobs: JobItem[] = data.map((d: any) => {
-      if (d.type === "CAC_REGISTRATION") {
-        return {
-          id: d.id,
-          type: "CAC_REGISTRATION" as const,
-          businessName: d.business_name || d.businessName || "Unnamed Business",
-          entityType: d.entity_type || d.entityType || "Private Limited",
-          industry: d.industry || "General Commerce",
-          status: d.status || "Pending",
-          timestamp: d.timestamp || d.created_at || new Date().toISOString(),
-          whatsappMessage: d.whatsapp_message || d.whatsappMessage || "",
-          cacData: d.cac_data || d.cacData || "",
-          totalCost: d.total_cost || d.totalCost || 0,
-        };
-      } else if (d.type === "PRINT_ORDER") {
-        return {
-          id: d.id,
-          type: "PRINT_ORDER" as const,
-          jobType: d.job_type || d.jobType || "Print",
-          fileName: d.file_name || d.fileName || "Document.pdf",
-          pages: parseInt(d.pages) || 1,
-          colorMode: d.color_mode || d.colorMode || "B&W",
-          finishing: d.finishing || "None",
-          instructions: d.instructions || "",
-          totalCost: parseFloat(d.total_cost || d.totalCost || "0"),
-          status: d.status || "Pending",
-          timestamp: d.timestamp || d.created_at || new Date().toISOString(),
-          whatsappMessage: d.whatsapp_message || d.whatsappMessage || "",
-        };
-      } else {
-        return {
-          id: d.id,
-          type: "ACADEMY_ENROLLMENT" as const,
-          fullName: d.full_name || d.fullName || "Student Name",
-          email: d.email || "",
-          phone: d.phone || "",
-          course: d.course || "Web Development",
-          status: d.status || "Pending",
-          timestamp: d.timestamp || d.created_at || new Date().toISOString(),
-          whatsappMessage: d.whatsapp_message || d.whatsappMessage || "",
-          totalCost: parseFloat(d.total_cost || d.totalCost || "0"),
-          
-          // Demographic mappings
-          dob: d.dob || "",
-          gender: d.gender || "Male",
-          nationality: d.nationality || "Nigerian",
-          address: d.address || "",
-          stateOfOrigin: d.state_of_origin || d.stateOfOrigin || "",
-          lga: d.lga || "",
-          town: d.town || "",
-          religion: d.religion || "Christianity",
-          paymentOption: d.payment_option || d.paymentOption || "full"
-        };
-      }
+    return (data || []).map((row: any) => {
+      const details = row.details && typeof row.details === "object" ? row.details : {};
+      return {
+        ...details,
+        id: row.order_ref || details.id || row.id,
+        type: details.type || row.job_type,
+        status: row.status || details.status || "Pending",
+        timestamp: row.created_at || details.timestamp || new Date().toISOString(),
+        totalCost: details.totalCost ?? row.amount ?? 0,
+        filePath: row.file_url || details.filePath || null,
+        paymentRef: row.payment_reference || details.paymentRef || null,
+        proofPath: row.proof_path || details.proofPath || null
+      } as JobItem;
     });
-
-    return mappedJobs;
   } catch (err) {
-    console.error("Error fetching orders from Supabase:", err);
-    return getStoredJobs();
+    console.error("Error fetching authorised orders from Supabase:", err);
+    return [];
   }
 }
 
@@ -297,7 +208,7 @@ export async function updateOrderStatusInSupabase(id: string, status: string): P
     const { error } = await supabase
       .from("orders")
       .update({ status })
-      .eq("id", id);
+      .eq("order_ref", id);
 
     if (error) {
       console.warn("Could not update order status in Supabase:", error);
@@ -310,57 +221,37 @@ export async function updateOrderStatusInSupabase(id: string, status: string): P
   }
 }
 
-// Save registered users to Supabase and fallback to LocalStorage
+// Update only the signed-in user's permitted profile fields. Roles are server-managed.
 export async function createUserInSupabase(userData: any): Promise<boolean> {
   try {
-    const payload = {
-      id: userData.id,
-      full_name: userData.fullName,
-      email: userData.email,
-      phone: userData.phone || null,
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user || authData.user.id !== userData.id) {
+      throw new Error("Profile update requires the matching authenticated Supabase user.");
+    }
+    const { error: userError } = await supabase.from("users").upsert({
+      id: authData.user.id,
+      full_name: userData.fullName || null,
+      email: authData.user.email,
+      phone: userData.phone && userData.phone !== "Google Auth" ? userData.phone : null,
       student_id: userData.studentId || null,
-      invite_code: userData.inviteCode,
+      invite_code: userData.inviteCode || null,
       referral_count: userData.referralCount || 0,
       avatar_url: userData.avatarUrl || null,
-      is_google_user: userData.isGoogleUser || false,
-      address: userData.address || null,
-      bio: userData.bio || null,
-      role: userData.role || "client",
-      created_at: new Date().toISOString()
-    };
+      is_google_user: Boolean(userData.isGoogleUser)
+    }, { onConflict: "id" });
+    if (userError) throw userError;
 
-    // 1. Try upserting to 'users' table
-    const { error: userError } = await supabase
-      .from("users")
-      .upsert([payload], { onConflict: "id" });
-
-    if (userError) {
-      console.warn("Could not upsert user to Supabase 'users' table:", userError);
-    }
-
-    // 2. Try upserting to 'profiles' table to fulfill specific 'profiles table' schema expectation
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .upsert([{
-        id: userData.id,
-        full_name: userData.fullName,
-        email: userData.email,
-        phone: userData.phone || null,
-        avatar_url: userData.avatarUrl || null,
-        is_google_user: userData.isGoogleUser || false,
-        address: userData.address || null,
-        bio: userData.bio || null,
-        role: userData.role || "client",
-        updated_at: new Date().toISOString()
-      }], { onConflict: "id" });
-
-    if (profileError) {
-      console.warn("Could not upsert to Supabase 'profiles' table:", profileError);
-    }
-
-    return !userError || !profileError;
+    const { error: profileError } = await supabase.from("profiles").update({
+      full_name: userData.fullName || null,
+      email: authData.user.email,
+      phone: userData.phone && userData.phone !== "Google Auth" ? userData.phone : null,
+      avatar_url: userData.avatarUrl || null,
+      home_address: userData.address || null
+    }).eq("id", authData.user.id);
+    if (profileError) throw profileError;
+    return true;
   } catch (err) {
-    console.error("Error saving user to Supabase:", err);
+    console.error("Authenticated profile update failed:", err);
     return false;
   }
 }
@@ -368,8 +259,6 @@ export async function createUserInSupabase(userData: any): Promise<boolean> {
 // Fetch registered users from Supabase ('profiles' and 'users' tables)
 export async function fetchUsersFromSupabase(): Promise<any[]> {
   try {
-    const { getStoredUsers } = await import("./userSession");
-    
     // 1. Query profiles table
     const { data: profiles } = await supabase
       .from("profiles")
@@ -399,17 +288,15 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
       });
     }
 
-    if (userMap.size === 0) {
-      return getStoredUsers();
-    }
+    if (userMap.size === 0) return [];
 
     const mappedUsers: any[] = Array.from(userMap.values()).map((u: any) => ({
-      id: u.id || `BATO-CLI-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: u.id,
       fullName: u.full_name || u.fullName || u.email?.split("@")[0] || "Registered Client",
       email: u.email || "",
-      phone: u.phone || "Google Auth",
+      phone: u.phone || "",
       studentId: u.student_id || u.studentId,
-      inviteCode: u.invite_code || u.inviteCode || `BATO-INV-${Math.floor(1000 + Math.random() * 9000)}`,
+      inviteCode: u.invite_code || u.inviteCode || "",
       referralCount: parseInt(u.referral_count || u.referralCount || "0") || 0,
       referredEmails: u.referred_emails || u.referredEmails || [],
       avatarUrl: u.avatar_url || u.avatarUrl || "",
@@ -417,18 +304,10 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
       role: u.role || "client",
       idType: u.id_type || u.idType,
       idNumber: u.id_number || u.idNumber,
-      address: u.address || "",
+      address: u.home_address || u.address || "",
       bio: u.bio || ""
     }));
 
-    // Merge local users so no unsynced local registration is lost
-    const localUsers = getStoredUsers();
-    localUsers.forEach(lu => {
-      const luEmail = (lu.email || "").toLowerCase().trim();
-      if (luEmail && !mappedUsers.some(mu => (mu.email || "").toLowerCase().trim() === luEmail)) {
-        mappedUsers.push(lu);
-      }
-    });
 
     if (typeof window !== "undefined") {
       localStorage.setItem("bato_sam_registered_users", JSON.stringify(mappedUsers));
@@ -436,13 +315,8 @@ export async function fetchUsersFromSupabase(): Promise<any[]> {
 
     return mappedUsers;
   } catch (err) {
-    console.error("Error fetching users from Supabase:", err);
-    try {
-      const { getStoredUsers } = await import("./userSession");
-      return getStoredUsers();
-    } catch (_) {
-      return [];
-    }
+    console.error("Error fetching authorised users from Supabase:", err);
+    return [];
   }
 }
 
@@ -470,44 +344,9 @@ export async function createReferralInSupabase(referralData: any): Promise<boole
   }
 }
 
-// Upload Proof of Payment Screenshot
-export async function uploadProofToSupabase(file: File): Promise<{ url: string | null; error: any }> {
-  try {
-    const cleanFileName = file.name.replace(/[^a-zA-Z0-9.]/g, "_");
-    const fileExt = cleanFileName.split(".").pop();
-    const fileName = `${Math.random().toString(36).substring(2, 10)}_${Date.now()}.${fileExt}`;
-    const filePath = `proofs/${fileName}`;
-
-    // Try 'proofs' bucket first, fallback to 'uploads' if not provisioned
-    let bucket = "proofs";
-    let { data, error } = await supabase.storage
-      .from(bucket)
-      .upload(filePath, file, { cacheControl: "3600", upsert: false });
-
-    if (error) {
-      console.warn("Uploading to proofs bucket failed, attempting fallback to uploads bucket:", error);
-      bucket = "uploads";
-      const retry = await supabase.storage
-        .from(bucket)
-        .upload(filePath, file, { cacheControl: "3600", upsert: false });
-      data = retry.data;
-      error = retry.error;
-    }
-
-    if (error) {
-      console.error("All Supabase storage buckets failed for screenshot upload:", error);
-      return { url: null, error };
-    }
-
-    const { data: { publicUrl } } = supabase.storage
-      .from(bucket)
-      .getPublicUrl(filePath);
-
-    return { url: publicUrl, error: null };
-  } catch (err: any) {
-    console.error("General payment proof upload error:", err);
-    return { url: null, error: err };
-  }
+// Payment evidence is stored in private per-user storage.
+export async function uploadProofToSupabase(file: File): Promise<{ url: string | null; path: string | null; error: any }> {
+  return uploadFileToSupabase(file);
 }
 
 // Credit Referrer with 100 Points and Save in Supabase Master Ledger
@@ -656,6 +495,96 @@ export async function sendAdminAlert(message: string): Promise<boolean> {
     console.error("Failed to send Admin EmailJS alert:", err);
     return false;
   }
+}
+
+export interface WalletTransaction {
+  id: string;
+  transaction_type: "deposit" | "print_debit" | "refund" | "adjustment";
+  direction: "credit" | "debit";
+  amount: number;
+  currency: string;
+  reference: string;
+  description: string;
+  created_at: string;
+}
+
+export interface DepositRequest {
+  id: string;
+  user_id: string;
+  amount: number;
+  currency: string;
+  payment_method: string;
+  payment_reference: string;
+  proof_path: string | null;
+  status: "pending" | "approved" | "rejected";
+  review_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export async function getWalletBalance(): Promise<{ balance: number; error: any }> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) return { balance: 0, error: authError || new Error("Sign in required.") };
+  const { data, error } = await supabase.rpc("get_my_wallet_balance");
+  return { balance: error ? 0 : Number(data || 0), error };
+}
+
+export async function createDepositRequest(input: {
+  amount: number; paymentMethod: string; paymentReference: string; proofPath?: string | null;
+}): Promise<{ data: DepositRequest | null; error: any }> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) return { data: null, error: authError || new Error("Sign in required.") };
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return { data: null, error: new Error("Enter a valid deposit amount.") };
+  const { data, error } = await supabase.from("deposit_requests").insert({
+    user_id: authData.user.id, amount: Number(input.amount.toFixed(2)), currency: "NGN",
+    payment_method: input.paymentMethod, payment_reference: input.paymentReference.trim(),
+    proof_path: input.proofPath || null, status: "pending"
+  }).select("*").single();
+  return { data: data as DepositRequest | null, error };
+}
+
+export async function fetchMyDepositRequests(): Promise<DepositRequest[]> {
+  const { data, error } = await supabase.from("deposit_requests").select("*").order("created_at", { ascending: false });
+  if (error) { console.error("Could not load deposit requests:", error); return []; }
+  return (data || []) as DepositRequest[];
+}
+
+export async function fetchMyWalletTransactions(): Promise<WalletTransaction[]> {
+  const { data, error } = await supabase.from("wallet_transactions")
+    .select("id,transaction_type,direction,amount,currency,reference,description,created_at")
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) { console.error("Could not load wallet transactions:", error); return []; }
+  return (data || []) as WalletTransaction[];
+}
+
+export async function fetchDepositRequestsForStaff(): Promise<DepositRequest[]> {
+  const { data, error } = await supabase.from("deposit_requests").select("*").order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []) as DepositRequest[];
+}
+
+export async function getPrivateFileLink(path: string): Promise<{ url: string | null; error: any }> {
+  const { data, error } = await supabase.storage.from("customer-files").createSignedUrl(path, 5 * 60);
+  return { url: data?.signedUrl || null, error };
+}
+
+export async function reviewDepositRequest(id: string, approved: boolean, note = ""): Promise<{ data: DepositRequest | null; error: any }> {
+  const { data, error } = await supabase.rpc("review_deposit", {
+    p_request_id: id, p_approved: approved, p_note: note.slice(0, 1000)
+  });
+  return { data: data as DepositRequest | null, error };
+}
+
+export async function placePrintOrderWithWallet(input: {
+  orderRef: string; customerName: string; filePath?: string | null; amountNaira: number; details: Record<string, any>;
+}): Promise<{ orderId: string | null; balance: number | null; error: any }> {
+  const { data, error } = await supabase.rpc("place_print_order", {
+    p_order_ref: input.orderRef, p_customer_name: input.customerName,
+    p_file_path: input.filePath || null, p_amount: input.amountNaira, p_details: input.details
+  });
+  if (error) return { orderId: null, balance: null, error };
+  const row = Array.isArray(data) ? data[0] : data;
+  return { orderId: row?.order_id || null, balance: row?.new_balance == null ? null : Number(row.new_balance), error: null };
 }
 
 

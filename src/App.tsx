@@ -36,7 +36,7 @@ import NotFoundView from "./components/NotFoundView";
 import { showNativeNotification } from "./utils/notifications";
 import { checkLiveConnectivityWithRetry } from "./utils/network";
 import { supabase } from "./utils/supabase";
-import { auth as firebaseAuth, googleProvider, signInWithPopup, onAuthStateChanged } from "./utils/firebase";
+
 import { getCurrentUser, registerOrLoginGoogleUser, logoutUser, UserAccount, syncUserProfileFromSupabase } from "./utils/userSession";
 import { cleanupCompletedJobsOlderThan48Hours } from "./utils/localStorage";
 import { Loader2, WifiOff, RefreshCw, Signal, ShieldAlert, Wifi } from "lucide-react";
@@ -102,14 +102,7 @@ export default function App() {
   const [showGlobalProof, setShowGlobalProof] = useState(false);
   const [showGlobalPrepress, setShowGlobalPrepress] = useState(false);
   const [showGlobalSignOff, setShowGlobalSignOff] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(() => {
-    try {
-      const role = localStorage.getItem("bato_user_role");
-      return role === "ADMIN" || role === "STAFF";
-    } catch (e) {
-      return false;
-    }
-  });
+  const [isAdmin, setIsAdmin] = useState(false);
   const [currentTab, setCurrentTab] = useState<"home" | "printing" | "cac" | "academy" | "wallet" | "dashboard" | "track" | "profile" | "branding" | "notfound">("home");
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<"terms" | "privacy">("terms");
@@ -204,40 +197,26 @@ export default function App() {
     }
   }, []);
 
-  // Sync Firebase Auth session globally and listen to updates
+  // Supabase Auth is the single source of truth for Google OAuth sessions.
   useEffect(() => {
-    console.log("Auth Check: Starting connection session sync via Firebase...");
-    let unsubscribe: (() => void) | null = null;
-
-    try {
-      if (firebaseAuth) {
-        unsubscribe = onAuthStateChanged(firebaseAuth, (firebaseUser) => {
-          console.log("Global Firebase Auth State changed:", !!firebaseUser);
-          if (firebaseUser) {
-            const emailVal = firebaseUser.email || "";
-            const nameVal = firebaseUser.displayName || emailVal.split("@")[0];
-            const picVal = firebaseUser.photoURL || "";
-            const uidVal = firebaseUser.uid;
-            
-            registerOrLoginGoogleUser(nameVal, emailVal, picVal, uidVal);
-            setIsAuthenticatingGoogle(false);
-          } else {
-            const current = getCurrentUser();
-            if (current?.isGoogleUser) {
-              logoutUser();
-            }
-          }
-        });
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      const authUser = session?.user;
+      if (authUser) {
+        const emailVal = authUser.email || "";
+        const metadata = authUser.user_metadata || {};
+        const nameVal = metadata.full_name || metadata.name || emailVal.split("@")[0];
+        const avatarVal = metadata.avatar_url || metadata.picture || "";
+        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id, authUser.app_metadata?.provider || "google");
+        void syncUserProfileFromSupabase(emailVal);
+        setCurrentUser(loggedIn);
+        setIsAuthenticatingGoogle(false);
+      } else if (event === "SIGNED_OUT") {
+        const current = getCurrentUser();
+        if (current?.isGoogleUser) logoutUser();
+        setCurrentUser(null);
       }
-    } catch (err) {
-      console.error("Auth Check: Encountered Firebase Auth listener exception safely caught:", err);
-    }
-
-    return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
-    };
+    });
+    return () => authListener.subscription.unsubscribe();
   }, []);
 
   // Sync session changes from local storage events
@@ -290,71 +269,28 @@ export default function App() {
     };
   }, []);
 
-  // Auto-escalate isAdmin if authenticated Google user has admin/staff role
+  // Local profile data never grants staff access. Admin login sets this state only after Supabase role verification.
   useEffect(() => {
-    if (currentUser?.role === "admin") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "ADMIN");
-    } else if (currentUser?.role === "staff") {
-      setIsAdmin(true);
-      localStorage.setItem("bato_user_role", "STAFF");
-    } else if (!currentUser) {
-      const storedRole = localStorage.getItem("bato_user_role");
-      if (storedRole !== "ADMIN" && storedRole !== "STAFF") {
-        setIsAdmin(false);
-      }
-    } else {
+    if (!currentUser) {
       setIsAdmin(false);
       localStorage.removeItem("bato_user_role");
     }
   }, [currentUser]);
 
-  // Google OAuth Initiator for Auth Wall using Firebase Auth
+  // Google OAuth is handled by Supabase Auth; provider setup is completed in Supabase Dashboard.
   const handleGoogleSignIn = async () => {
     if (isAuthenticatingGoogle) return;
     setAuthError("");
     setIsAuthenticatingGoogle(true);
-
     try {
-      if (!firebaseAuth) {
-        throw new Error("Firebase Auth is not properly initialized.");
-      }
-      
-      const result = await signInWithPopup(firebaseAuth, googleProvider);
-      if (result.user) {
-        const emailVal = result.user.email || "";
-        const nameVal = result.user.displayName || emailVal.split("@")[0];
-        const picVal = result.user.photoURL || "";
-        const uidVal = result.user.uid;
-        
-        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, picVal, uidVal);
-        setCurrentUser(loggedIn);
-        
-        // Immediate sync to Supabase profiles table
-        try {
-          const { createUserInSupabase } = await import("./utils/supabase");
-          await createUserInSupabase(loggedIn);
-          console.log("Successfully synced login to Supabase profiles.");
-        } catch (syncErr) {
-          console.warn("Failed to immediately sync user login to Supabase:", syncErr);
-        }
-      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin }
+      });
+      if (error) throw error;
     } catch (err: any) {
-      console.warn("Google Auth error via Firebase:", err);
-      let errMsg = err.message || "Please check connection.";
-      if (err.code === "auth/cancelled-popup-request") {
-        errMsg = "Sign-in popup request was cancelled or interrupted. Please click 'Continue with Google' to try again.";
-      } else if (err.code === "auth/popup-closed-by-user") {
-        errMsg = "Sign-in popup was closed before completing. Please try again.";
-      } else if (err.code === "auth/popup-blocked") {
-        errMsg = "Pop-up window was blocked by your browser. Please allow pop-ups for this site or open in a new tab.";
-      } else if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
-        errMsg = "Security Check: Please ensure this domain is whitelisted in Firebase Console.";
-      } else {
-        errMsg = `Google Auth notice: ${errMsg}`;
-      }
-      setAuthError(errMsg);
-    } finally {
+      console.error("Supabase Google OAuth error:", err);
+      setAuthError(err?.message || "Google sign-in is currently unavailable. Please try again.");
       setIsAuthenticatingGoogle(false);
     }
   };
@@ -502,7 +438,7 @@ export default function App() {
           .eq("id", data.user.id)
           .single();
 
-        const role = profile?.role || data.user.user_metadata?.role || "user";
+        const role = profile?.role || "user";
 
         if (role === "admin" || role === "staff") {
           const uRole = role.toUpperCase(); // "ADMIN" or "STAFF"
@@ -531,27 +467,9 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      // Check stored registered accounts with admin/staff role
-      const storedUsers = getStoredUsers();
-      const matched = storedUsers.find(
-        (u) => (u.email.toLowerCase() === emailStr.toLowerCase() || u.fullName.toLowerCase() === emailStr.toLowerCase()) &&
-               (u.role === "admin" || u.role === "staff")
-      );
+      console.error("Administrative sign-in failed:", err);
+      setOverlayError("Unable to verify administrator access. Check your Supabase connection and credentials.");
 
-      if (matched) {
-        const uRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
-        localStorage.setItem("bato_user_role", uRole);
-        localStorage.setItem("bato_sam_current_user", JSON.stringify(matched));
-        window.dispatchEvent(new Event("bato_user_session_changed"));
-        
-        setIsAdmin(true);
-        setShowAdminLoginOverlay(false);
-        setOverlayError("");
-        changeTab("dashboard");
-        return;
-      }
-
-      setOverlayError("Invalid Administrative Credentials. Access denied.");
     }
   };
 
