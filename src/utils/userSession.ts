@@ -171,7 +171,7 @@ export function incrementLiveShares() {
   window.dispatchEvent(new Event("bato_analytics_updated"));
 }
 
-export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, firebaseUid?: string): UserAccount {
+export function registerOrLoginGoogleUser(fullName: string, email: string, avatarUrl: string, firebaseUid?: string, authProvider: string = "google"): UserAccount {
   const users = getStoredUsers();
   const cleanEmail = email.trim().toLowerCase();
   
@@ -188,7 +188,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
     // Update existing user with Google details
     found.fullName = found.fullName || fullName;
     found.avatarUrl = avatarUrl;
-    found.isGoogleUser = true;
+    found.isGoogleUser = authProvider === "google";
     found.role = defaultRole;
     
     localStorage.setItem("bato_sam_registered_users", JSON.stringify(users));
@@ -215,7 +215,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
     referralCount: 0,
     referredEmails: [],
     avatarUrl,
-    isGoogleUser: true,
+    isGoogleUser: authProvider === "google",
     role: defaultRole
   };
 

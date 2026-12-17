@@ -206,7 +206,8 @@ export default function App() {
         const metadata = authUser.user_metadata || {};
         const nameVal = metadata.full_name || metadata.name || emailVal.split("@")[0];
         const avatarVal = metadata.avatar_url || metadata.picture || "";
-        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id);
+        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id, authUser.app_metadata?.provider || "google");
+        void syncUserProfileFromSupabase(emailVal);
         setCurrentUser(loggedIn);
         setIsAuthenticatingGoogle(false);
       } else if (event === "SIGNED_OUT") {

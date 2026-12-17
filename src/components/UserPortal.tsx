@@ -7,16 +7,12 @@ import {
   TrendingUp, Landmark, Zap, Compass, CopyCheck, ExternalLink, HelpCircle as HelpIcon
 } from "lucide-react";
 import { 
-  getCurrentUser, loginUser, registerUser, logoutUser, 
+  getCurrentUser, logoutUser, 
   addReferralToCurrentUser, UserAccount, incrementLiveShares, 
   registerOrLoginGoogleUser, syncUserProfileFromSupabase
 } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getStoredJobs, JobItem } from "../utils/localStorage";
-import { 
-  auth as firebaseAuth, signInWithEmailAndPassword, 
-  signOut as firebaseSignOut, createUserWithEmailAndPassword 
-} from "../utils/firebase";
 import BatoLogo from "./BatoLogo";
 
 export default function UserPortal() {
@@ -73,10 +69,10 @@ export default function UserPortal() {
         const metadata = authUser.user_metadata || {};
         const nameVal = metadata.full_name || metadata.name || emailVal.split("@")[0];
         const avatarVal = metadata.avatar_url || metadata.picture || "";
-        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id);
+        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id, authUser.app_metadata?.provider || "email");
         setUser(loggedIn);
         setIsAuthenticatingGoogle(false);
-        await syncUserProfileFromSupabase(emailVal);
+        void syncUserProfileFromSupabase(emailVal);
       } else if (event === "SIGNED_OUT") {
         setUser(null);
       }
@@ -149,62 +145,37 @@ export default function UserPortal() {
     e.preventDefault();
     setAuthError("");
     setAuthSuccess("");
-    setLoading(true);
-
-    if (!emailOrId.trim()) {
-      setAuthError("Please fill out your Email, Username, or Client ID.");
-      setLoading(false);
+    if (loginMethod !== "email" || !emailOrId.includes("@")) {
+      setAuthError("Please sign in with the email address registered to your account. Client ID sign-in will return after account migration is complete.");
+      return;
+    }
+    if (!password) {
+      setAuthError("Please enter your account password.");
       return;
     }
 
-    if (loginMethod === "email" && emailOrId.includes("@")) {
-      if (!password) {
-        setAuthError("Please enter your account password.");
-        setLoading(false);
-        return;
-      }
-      try {
-        if (!firebaseAuth) throw new Error("Firebase Auth is not initialized.");
-        const userCredential = await signInWithEmailAndPassword(
-          firebaseAuth, 
-          emailOrId.trim(), 
-          password
-        );
-
-        const loggedIn = loginUser(emailOrId.trim(), password);
-        if (loggedIn) {
-          setAuthSuccess(`Welcome back, ${loggedIn.fullName}!`);
-          setUser(loggedIn);
-          await syncUserProfileFromSupabase(loggedIn.email);
-        } else {
-          const defaultName = userCredential.user.displayName || emailOrId.split("@")[0];
-          const newUser = registerUser(defaultName, emailOrId.trim(), "Firebase Auth");
-          setAuthSuccess(`Logged in successfully!`);
-          setUser(newUser);
-          await syncUserProfileFromSupabase(newUser.email);
-        }
-      } catch (err: any) {
-        console.warn("Firebase Auth failed, trying local session fallback:", err.message);
-        const loggedIn = loginUser(emailOrId.trim(), password);
-        if (loggedIn) {
-          setAuthSuccess(`Welcome back, ${loggedIn.fullName}!`);
-          setUser(loggedIn);
-          await syncUserProfileFromSupabase(loggedIn.email);
-        } else {
-          setAuthError(`Authentication failed: ${err.message || "Invalid credentials"}`);
-        }
-      } finally {
-        setLoading(false);
-      }
-    } else {
-      const loggedIn = loginUser(emailOrId.trim(), password);
-      if (loggedIn) {
-        setAuthSuccess(`Welcome back, ${loggedIn.fullName}!`);
-        setUser(loggedIn);
-        await syncUserProfileFromSupabase(loggedIn.email);
-      } else {
-        setAuthError("No registered user matches that Client ID or Email.");
-      }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: emailOrId.trim(),
+        password
+      });
+      if (error) throw error;
+      if (!data.user) throw new Error("Supabase did not return an authenticated user.");
+      const metadata = data.user.user_metadata || {};
+      const loggedIn = registerOrLoginGoogleUser(
+        metadata.full_name || metadata.name || data.user.email?.split("@")[0] || "Bato customer",
+        data.user.email || emailOrId.trim(),
+        metadata.avatar_url || metadata.picture || "",
+        data.user.id,
+        data.user.app_metadata?.provider || "email"
+      );
+      setUser(loggedIn);
+      void syncUserProfileFromSupabase(loggedIn.email);
+      setAuthSuccess(`Welcome back, ${loggedIn.fullName}!`);
+    } catch (err: any) {
+      setAuthError(err?.message || "Unable to sign in. Please check your email and password.");
+    } finally {
       setLoading(false);
     }
   };
@@ -213,28 +184,32 @@ export default function UserPortal() {
     e.preventDefault();
     setAuthError("");
     setAuthSuccess("");
-    setLoading(true);
-
     if (!fullName.trim() || !email.trim() || !phone.trim() || !password.trim()) {
       setAuthError("Please fill in all registration fields, including a secure password.");
-      setLoading(false);
+      return;
+    }
+    if (password.length < 8) {
+      setAuthError("Use a password with at least 8 characters.");
       return;
     }
 
+    setLoading(true);
     try {
-      if (!firebaseAuth) throw new Error("Firebase Auth is not initialized.");
-      await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
-
-      const newUser = registerUser(fullName.trim(), email.trim(), phone.trim());
-      setAuthSuccess(`Account created! Your Bato SAM Client ID is: ${newUser.id}`);
-      setUser(newUser);
-      await syncUserProfileFromSupabase(newUser.email);
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim().toLowerCase(),
+        password,
+        options: { data: { full_name: fullName.trim(), phone: phone.trim() } }
+      });
+      if (error) throw error;
+      if (data.session && data.user) {
+        const newUser = registerOrLoginGoogleUser(fullName.trim(), email.trim(), "", data.user.id, "email");
+        setUser(newUser);
+        setAuthSuccess(`Account created. Welcome to Bato Sam, ${newUser.fullName}!`);
+      } else {
+        setAuthSuccess("Account created. Check your email for the confirmation link before signing in.");
+      }
     } catch (err: any) {
-      console.warn("Firebase Auth sign up fallback mode:", err.message);
-      const newUser = registerUser(fullName.trim(), email.trim(), phone.trim());
-      setAuthSuccess(`Profile created successfully! (ID: ${newUser.id})`);
-      setUser(newUser);
-      await syncUserProfileFromSupabase(newUser.email);
+      setAuthError(err?.message || "Unable to create your account. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -242,11 +217,11 @@ export default function UserPortal() {
 
   const handleLogout = async () => {
     try {
-      if (firebaseAuth) {
-        await firebaseSignOut(firebaseAuth);
-      }
-    } catch (err) {
-      console.warn("Firebase SignOut error:", err);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (err: any) {
+      setAuthError(err?.message || "Could not sign out from the account service.");
+      return;
     }
     logoutUser();
     setUser(null);
