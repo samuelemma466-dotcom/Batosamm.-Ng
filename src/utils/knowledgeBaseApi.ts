@@ -201,65 +201,8 @@ Requirements from Client:
       lastUpdated: new Date().toISOString().split("T")[0],
       author: "Print Production Desk"
     },
-    {
-      id: "kb-sop-01",
-      title: "Staff SOP 01: Order Onboarding & Payment Reconciliation",
-      category: "STAFF_SOPS",
-      audience: "staff",
-      summary: "Internal step-by-step procedure for verifying payments and assigning fulfillment staff.",
-      content: `STAFF OPERATIONAL PROCEDURE 01 - ORDER VERIFICATION & FULFILLMENT
-1. Access Admin Dashboard -> Pipelines tab.
-2. Cross-reference uploaded payment proof screenshot against Bato Sam bank account notifications.
-3. If valid, click 'Approve Payment & Transition Status' -> set status to 'Processing' or 'In Review'.
-4. Assign the job to the designated desk:
-   - CAC Jobs -> Aminu Yusuf (CAC Desk)
-   - Print & Typesetting -> Chidi Okafor (Fulfillment)
-   - Academy Admissions -> Academy Registrar
-5. Generate customer receipt PDF using 'Print Official Receipt' action and send link via WhatsApp CRM integration.`,
-      tags: ["Staff SOP", "Payment Verification", "Order Onboarding", "Admin Workflow"],
-      lastUpdated: new Date().toISOString().split("T")[0],
-      author: "Head of Operations"
-    },
-    {
-      id: "kb-tech-01",
-      title: "System Architecture & API Endpoint Specifications",
-      category: "SYSTEM_ARCHITECTURE",
-      audience: "staff",
-      summary: "Technical architecture of the Express server, Vite React frontend, and Gemini API layer.",
-      content: `TECHNICAL SYSTEM ARCHITECTURE DOCUMENTATION:
-- Platform Runtime: Node.js Express Server + Vite React 18 TypeScript frontend.
-- Network Ingress: Host 0.0.0.0, Port 3000 (Hardcoded Cloud Run container proxy requirement).
-- Core API Routes:
-  - POST /api/chat: Real-time AI Concierge proxy with dynamic Knowledge Base prompt augmentation.
-  - POST /api/cac/analyze-name: CAC AI Business Name feasibility and compliance evaluator.
-  - POST /api/cac/brand-generator: Automated Brand Kit generator (names, slogan, palette).
-  - POST /api/ocr: High-precision document scan transcription.
-  - POST /api/pdf-to-word: Document structure converter.
-  - GET / POST / DELETE /api/knowledge-base: Real-time Knowledge Base management and doc ingestion.
-- Fallback System: All AI endpoints feature graceful local heuristics fallback if external API keys encounter rate limits or connection interruptions.`,
-      tags: ["Technical", "System Architecture", "APIs", "Express", "Vite", "Gemini"],
-      lastUpdated: new Date().toISOString().split("T")[0],
-      author: "Lead Systems Architect"
-    },
-    {
-      id: "kb-trouble-01",
-      title: "Staff Troubleshooting Playbook & Incident Response",
-      category: "TROUBLESHOOTING",
-      audience: "staff",
-      summary: "Troubleshooting steps for API key errors, printer queue halts, and notification delivery failures.",
-      content: `STAFF TROUBLESHOOTING PLAYBOOK:
-Issue 1: Customer reports AI Assistant is unresponsive.
-- Action: The platform automatically executes server-side fallback. In Admin Dashboard -> Settings tab, click 'Test AI Connection'. Verify if Gemini Key is active or save a custom key.
-
-Issue 2: Print queue or typesetting job appears stuck in 'Pending'.
-- Action: In Admin Dashboard -> Filter by 'PRINT_ORDER', open job details, update status to 'Processing', and enter staff work notes.
-
-Issue 3: Real-time broadcast notification not received by client.
-- Action: Click 'Send WhatsApp Alert' directly on the job row to open pre-filled CRM message link.`,
-      tags: ["Troubleshooting", "Incident Response", "Staff Playbook", "Fixes"],
-      lastUpdated: new Date().toISOString().split("T")[0],
-      author: "Technical Support Operations"
-    }
+    // Staff SOPs and internal architecture are intentionally excluded from
+    // browser fallback data. Internal knowledge is loaded only through protected APIs.
   ];
 
   return {
