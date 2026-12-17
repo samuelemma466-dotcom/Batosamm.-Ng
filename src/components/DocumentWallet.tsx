@@ -3,7 +3,7 @@ import {
   FileText, Briefcase, GraduationCap, Download, Printer, 
   Search, ShieldCheck, CheckCircle2, QrCode, ExternalLink,
   Filter, Calendar, RefreshCw, Eye, ArrowUpRight, FolderOpen,
-  Award, Sparkles, Receipt, Sliders, Share2
+  Award, Sparkles, Receipt, Sliders, Share2, Wallet
 } from "lucide-react";
 import { getStoredJobs, JobItem } from "../utils/localStorage";
 import { getCurrentUser } from "../utils/userSession";

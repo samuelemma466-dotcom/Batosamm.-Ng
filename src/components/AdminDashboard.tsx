@@ -54,6 +54,7 @@ import { BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
+import DepositReviewPanel from "./DepositReviewPanel";
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -171,7 +172,7 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   };
 
   // Custom Admin Panels & Integration Settings
-  const [adminTab, setAdminTab] = useState<"pipelines" | "analytics" | "settings">("pipelines");
+  const [adminTab, setAdminTab] = useState<"pipelines" | "deposits" | "analytics" | "settings">("pipelines");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [crmPhoneInput, setCrmPhoneInput] = useState("2349043017213");
@@ -723,6 +724,9 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             <div className="flex border-b border-zinc-200/50 pb-1 gap-2 overflow-x-auto scrollbar-none select-none">
               {[
                 { id: "pipelines", label: "Pipeline Queue", count: filteredJobs.length },
+                ...(role === "ADMIN" || role === "STAFF" ? [
+                  { id: "deposits", label: "Deposit Verification", count: null }
+                ] : []),
                 ...(role === "ADMIN" ? [
                   { id: "analytics", label: "Visitor Analytics & Users", count: registeredUsers.length },
                   { id: "settings", label: "System Settings", count: null }
@@ -1322,6 +1326,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
             )}
 
             {/* TAB CONTENT: ANALYTICS & USER MANAGEMENT */}
+            {adminTab === "deposits" && ( <DepositReviewPanel /> )}
+
             {adminTab === "analytics" && (
               <div className="space-y-8 animate-in fade-in duration-300">
                 {/* Metrics Dashboard Grid */}

@@ -703,6 +703,7 @@ export default function PrintHub() {
   const completePrintOrder = async (txnRef: string, proofUrl?: string) => {
     setLoading(true);
     let finalFileName = fileName;
+    let finalFilePath: string | null = null;
     
     let finalInstructions = `Delivery: ${deliveryMethod === "Waybill" ? `Waybill Address: ${deliveryAddress}` : "Self Pickup"}. ${instructions} [Manual Bank Transfer Ref: ${txnRef}]`;
     if (selectedBusiness) {
@@ -711,13 +712,12 @@ export default function PrintHub() {
 
     try {
       if (file) {
-        const { url, error } = await uploadFileToSupabase(file);
-        if (url && !error) {
-          finalInstructions += ` [Supabase Cloud Storage URL: ${url}]`;
-          console.log("Successfully uploaded to Supabase 'uploads' storage bucket:", url);
-        } else {
-          console.warn("Storage upload failed, fallback to base64 or local tracking:", error);
+        const upload = await uploadFileToSupabase(file);
+        if (upload.error || !upload.path) {
+          throw new Error(upload.error?.message || "Your document could not be uploaded securely. Please try again.");
         }
+        finalFilePath = upload.path;
+        finalInstructions += ` [Private Customer File: ${upload.path}]`;
       }
 
       const phone = localStorage.getItem("vanguard_whatsapp_phone") || "2349043017213";
@@ -755,11 +755,17 @@ export default function PrintHub() {
         paymentRef: txnRef,
         timestamp: new Date().toISOString(),
         whatsappMessage: `https://wa.me/${phone}?text=${waText}`,
-        proofUrl: proofUrl || null
+        proofUrl: proofUrl || null,
+        filePath: finalFilePath,
+        amountNaira: Math.round(totalCost * pricing.nairaRate),
+        paymentStatus: "awaiting_verification"
       } as any;
 
-      // Save order to both Supabase and LocalStorage
-      await createOrderInSupabase(newJob);
+      // A failed database write must stop the flow; never show a successful order from local cache alone.
+      const orderResult = await createOrderInSupabase(newJob);
+      if (!orderResult.success) {
+        throw orderResult.error || new Error("The order could not be saved. Please try again.");
+      }
 
       // Trigger EmailJS notification alert to Admin
       await sendAdminAlert(
@@ -782,8 +788,9 @@ export default function PrintHub() {
       // Launch automated WhatsApp communication channel
       window.open(`https://wa.me/${phone}?text=${waText}`, "_blank");
 
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error submitting job:", err);
+      setValidationError(err?.message || "We could not submit your order. Please try again.");
       setLoading(false);
     }
   };
