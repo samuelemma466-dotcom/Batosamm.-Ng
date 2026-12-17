@@ -803,10 +803,10 @@ export default function PrintHub() {
     e.preventDefault();
     setValidationError("");
 
-    // Check for logged-in user session first
-    const hasSession = localStorage.getItem("bato_user_session");
-    if (!hasSession) {
+    // Supabase wallet balance is only available for an authenticated customer session.
+    if (walletBalance === null) {
       window.dispatchEvent(new Event("bato_require_auth"));
+      setValidationError("Please sign in to your Bato account before submitting a print order.");
       return;
     }
 
