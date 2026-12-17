@@ -14,9 +14,8 @@ import {
 import { supabase } from "../utils/supabase";
 import { getStoredJobs, JobItem } from "../utils/localStorage";
 import { 
-  auth as firebaseAuth, googleProvider, signInWithPopup, 
-  signOut as firebaseSignOut, signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, onAuthStateChanged 
+  auth as firebaseAuth, signInWithEmailAndPassword, 
+  signOut as firebaseSignOut, createUserWithEmailAndPassword 
 } from "../utils/firebase";
 import BatoLogo from "./BatoLogo";
 
@@ -65,32 +64,24 @@ export default function UserPortal() {
     return () => window.removeEventListener("bato_user_session_changed", loadSession);
   }, []);
 
-  // Sync Google Auth states in real-time
+  // Supabase Auth owns the Google OAuth session; local profile data is display-only.
   useEffect(() => {
-    let unsubscribe: (() => void) | null = null;
-    try {
-      if (firebaseAuth) {
-        unsubscribe = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
-          if (firebaseUser) {
-            const emailVal = firebaseUser.email || "";
-            const nameVal = firebaseUser.displayName || emailVal.split("@")[0];
-            const picVal = firebaseUser.photoURL || "";
-            
-            const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, picVal);
-            setUser(loggedIn);
-            setIsAuthenticatingGoogle(false);
-            
-            // Auto-fetch profile from Supabase profiles table
-            await syncUserProfileFromSupabase(emailVal);
-          }
-        });
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const authUser = session?.user;
+      if (authUser) {
+        const emailVal = authUser.email || "";
+        const metadata = authUser.user_metadata || {};
+        const nameVal = metadata.full_name || metadata.name || emailVal.split("@")[0];
+        const avatarVal = metadata.avatar_url || metadata.picture || "";
+        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, avatarVal, authUser.id);
+        setUser(loggedIn);
+        setIsAuthenticatingGoogle(false);
+        await syncUserProfileFromSupabase(emailVal);
+      } else if (event === "SIGNED_OUT") {
+        setUser(null);
       }
-    } catch (err) {
-      console.warn("Firebase Auth listener initialized with fallback:", err);
-    }
-    return () => {
-      if (unsubscribe) unsubscribe();
-    };
+    });
+    return () => authListener.subscription.unsubscribe();
   }, []);
 
   // Compute Points and Rewards
@@ -141,55 +132,15 @@ export default function UserPortal() {
     setAuthError("");
     setAuthSuccess("");
     setIsAuthenticatingGoogle(true);
-
     try {
-      if (!firebaseAuth) {
-        throw new Error("Firebase Auth is not properly initialized.");
-      }
-      
-      const result = await signInWithPopup(firebaseAuth, googleProvider);
-      if (result.user) {
-        const emailVal = result.user.email || "";
-        const nameVal = result.user.displayName || emailVal.split("@")[0];
-        const picVal = result.user.photoURL || "";
-        const uidVal = result.user.uid;
-        
-        const loggedIn = registerOrLoginGoogleUser(nameVal, emailVal, picVal, uidVal);
-        setUser(loggedIn);
-        setAuthSuccess(`Logged in via Google successfully!`);
-        
-        // Immediate sync to Supabase profiles table
-        try {
-          const { createUserInSupabase } = await import("../utils/supabase");
-          await createUserInSupabase(loggedIn);
-          console.log("Successfully synced login to Supabase profiles.");
-        } catch (syncErr) {
-          console.warn("Failed to immediately sync user login to Supabase:", syncErr);
-        }
-      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin }
+      });
+      if (error) throw error;
     } catch (err: any) {
-      console.warn("Google Auth error with Firebase:", err);
-      let errMsg = err.message || "Please check connection.";
-      if (err.code === "auth/cancelled-popup-request") {
-        setAuthError("Sign-in popup request was cancelled or interrupted. Please click 'Continue with Google' to try again.");
-      } else if (err.code === "auth/popup-closed-by-user") {
-        setAuthError("Sign-in popup window was closed before completion. Please try signing in again.");
-      } else if (err.code === "auth/popup-blocked") {
-        setAuthError("Pop-up window was blocked by your browser. Please allow pop-ups or open app in a new tab.");
-      } else if (err.code === "auth/unauthorized-domain" || errMsg.includes("unauthorized-domain") || errMsg.includes("unauthorized domain")) {
-        const customMsg = "Security Check: Please ensure this domain is whitelisted in Firebase Console.";
-        setAuthError(customMsg);
-      } else {
-        // Fallback for general non-whitelist connection failures
-        console.warn("Utilizing simulated user fallback for non-domain-whitelist failure.");
-        const randName = "Samuel Emmanuel";
-        const randEmail = "samuelemma466@gmail.com";
-        const randPic = "https://lh3.googleusercontent.com/a/ACg8ocL81bAt_";
-        const loggedIn = registerOrLoginGoogleUser(randName, randEmail, randPic);
-        setUser(loggedIn);
-        setAuthSuccess(`Logged in successfully!`);
-      }
-    } finally {
+      console.error("Supabase Google OAuth error:", err);
+      setAuthError(err?.message || "Google sign-in is currently unavailable. Please try again.");
       setIsAuthenticatingGoogle(false);
     }
   };

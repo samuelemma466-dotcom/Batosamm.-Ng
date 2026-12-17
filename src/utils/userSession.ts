@@ -175,8 +175,8 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
   const users = getStoredUsers();
   const cleanEmail = email.trim().toLowerCase();
   
-  // Set role as admin if developer samuelemma466@gmail.com, otherwise client
-  const defaultRole = (cleanEmail === "samuelemma466@gmail.com") ? "admin" : "client";
+  // Roles must be granted by trusted server-side profile records, never by email or browser input.
+  const defaultRole = "client";
   
   // See if there's already a user with this email
   let found = users.find(u => u.email.trim().toLowerCase() === cleanEmail);
@@ -189,7 +189,7 @@ export function registerOrLoginGoogleUser(fullName: string, email: string, avata
     found.fullName = found.fullName || fullName;
     found.avatarUrl = avatarUrl;
     found.isGoogleUser = true;
-    found.role = found.role || defaultRole;
+    found.role = defaultRole;
     
     localStorage.setItem("bato_sam_registered_users", JSON.stringify(users));
     localStorage.setItem("bato_sam_current_user", JSON.stringify(found));
