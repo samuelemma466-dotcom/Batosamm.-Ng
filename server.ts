@@ -112,8 +112,10 @@ const requireStaff = async (
     process.env.SUPABASE_KEY ||
     process.env.VITE_SUPABASE_KEY;
 
-  if (!supabaseUrl || !supabaseAnonKey) {
-    console.error("[Staff Authorization] Supabase URL or publishable key is not configured.");
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
+    console.error("[Staff Authorization] Supabase URL, publishable key, or server-only service role key is not configured.");
     return res.status(503).json({ error: "Staff authorization is temporarily unavailable." });
   }
 
@@ -128,7 +130,12 @@ const requireStaff = async (
       return res.status(401).json({ error: "Your staff session is invalid or expired." });
     }
 
-    const { data: profile, error: profileError } = await authClient
+    // Use the server-only service key for the role lookup so users cannot
+    // grant themselves privileges by editing their own profile through the client.
+    const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: profile, error: profileError } = await adminClient
       .from("profiles")
       .select("role")
       .eq("id", userData.user.id)
