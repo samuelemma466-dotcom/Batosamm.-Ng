@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { triggerFileDownload } from "../utils/fileDownload";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { 
   ShieldCheck, 
   Printer, 
@@ -50,7 +49,6 @@ import {
 import { getAdminAnalytics, incrementLiveVisitors, getStoredUsers, UserAccount, getCurrentUser, updateUserRole } from "../utils/userSession";
 import { supabase } from "../utils/supabase";
 import { getPricingConfig, savePricingConfig } from "../utils/pricingConfig";
-import { BATO_GEMINI_KEY } from "../utils/coreConfig";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { ReceiptData } from "./PaymentReceipt";
 import KnowledgeBaseStudio from "./KnowledgeBaseStudio";
@@ -172,8 +170,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
 
   // Custom Admin Panels & Integration Settings
   const [adminTab, setAdminTab] = useState<"pipelines" | "analytics" | "settings">("pipelines");
-  const [apiKeyInput, setApiKeyInput] = useState("");
-  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [crmPhoneInput, setCrmPhoneInput] = useState("2349043017213");
   const [supabaseUrlInput, setSupabaseUrlInput] = useState("");
   const [supabaseKeyInput, setSupabaseKeyInput] = useState("");
@@ -234,13 +230,12 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
 
   useEffect(() => {
     // Load integration credentials
-    const key = localStorage.getItem("bato_gemini_api_key") || "";
-    const model = localStorage.getItem("bato_gemini_model") || "gemini-2.5-flash";
+    // Remove credentials left behind by the legacy browser-stored AI configuration.
+    localStorage.removeItem("bato_gemini_api_key");
+    localStorage.removeItem("bato_gemini_model");
     const phone = localStorage.getItem("vanguard_whatsapp_phone") || "2349043017213";
     const sUrl = localStorage.getItem("bato_sam_supabase_url") || "https://hmxipypodquyodgwngjt.supabase.co";
     const sKey = localStorage.getItem("bato_sam_supabase_key") || "sb_publishable_zWeQHBetKMtBcy3ZMEY_Xg_w4jujMFG";
-    setApiKeyInput(key);
-    setSelectedModel(model);
     setCrmPhoneInput(phone);
     setSupabaseUrlInput(sUrl);
     setSupabaseKeyInput(sKey);
@@ -400,7 +395,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
   const handleLogoutLocal = () => {
     setIsAuthenticated(false);
     setRole(null);
-    setAccessCode("");
     setError("");
   };
 
@@ -430,9 +424,6 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem("bato_gemini_api_key", BATO_GEMINI_KEY);
-    localStorage.setItem("bato_gemini_model", selectedModel);
-    
     const cleaned = crmPhoneInput.replace(/\D/g, "");
     if (cleaned.length < 7) {
       showToast("Please enter a valid WhatsApp phone number with country code (e.g. 2349043017213).", "error");
@@ -1785,49 +1776,21 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
                     </div>
                   </div>
 
-                  <div className="relative flex py-2 items-center">
-                    <div className="flex-grow border-t border-zinc-200/50"></div>
-                    <span className="flex-shrink mx-4 text-[9px] font-mono font-bold text-slate-600 uppercase tracking-widest">GEMINI CREDENTIALS</span>
-                    <div className="flex-grow border-t border-zinc-200/50"></div>
-                  </div>
-
-                  {/* Gemini Key */}
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-mono font-black uppercase tracking-widest text-zinc-500">
-                      Gemini API Key
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="AIzaSy..."
-                      value={apiKeyInput}
-                      onChange={(e) => setApiKeyInput(e.target.value)}
-                      className="w-full rounded-[24px] border border-zinc-200/80 bg-zinc-50/30 px-4 py-3 text-xs text-[#1D1D1F] placeholder-zinc-400 outline-none focus:border-zinc-400 transition-all font-mono"
-                    />
-                    <p className="text-[10px] text-zinc-400 leading-normal font-semibold">
-                      This key powers the global draggable AI Concierge floating assistant on BATO SAM. NG. Stored safely client-side in the central web system.
+                  <div className="rounded-[24px] border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/20">
+                    <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+                      <Lock className="h-4 w-4" />
+                      <span className="text-[10px] font-mono font-black uppercase tracking-widest">AI credentials are server-only</span>
+                    </div>
+                    <p className="mt-2 text-[10px] leading-relaxed font-semibold text-amber-900/80 dark:text-amber-200/80">
+                      The AI concierge uses the GEMINI_API_KEY configured in the hosting environment. Do not paste provider secrets into this browser or store them in local storage. The server currently selects its model centrally.
                     </p>
-                  </div>
-
-                  {/* Intelligence level dropdown */}
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-mono font-black uppercase tracking-widest text-zinc-500">
-                      Gemini Cognitive Model Select
-                    </label>
-                    <select
-                      value={selectedModel}
-                      onChange={(e) => setSelectedModel(e.target.value)}
-                      className="w-full rounded-[24px] border border-zinc-200/80 bg-zinc-50/30 px-4 py-3.5 text-xs text-[#1D1D1F] outline-none focus:border-zinc-400 transition-all"
-                    >
-                      <option value="gemini-2.5-flash">Gemini 2.5 Flash (Ultra-fast, efficient - Recommended)</option>
-                      <option value="gemini-1.5-pro">Gemini 1.5 Pro (High intelligence reasoning)</option>
-                    </select>
                   </div>
 
                   {/* Connection tester */}
                   <div className="p-4 bg-zinc-50/70 rounded-[24px] border border-zinc-200/50 flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="space-y-0.5 text-center sm:text-left">
                       <span className="text-[10px] font-mono font-bold text-zinc-500 uppercase tracking-widest">Integration Tester</span>
-                      <p className="text-[9px] text-zinc-400 font-semibold">Verify handshake validity to Google Gemini gateway before saving.</p>
+                      <p className="text-[9px] text-zinc-400 font-semibold">Check whether the server-side AI concierge is responding.</p>
                     </div>
 
                     <div className="flex items-center gap-3">
