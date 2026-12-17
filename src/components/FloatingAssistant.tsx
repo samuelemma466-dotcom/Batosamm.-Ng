@@ -1,3 +1,4 @@
+import { supabase } from "../utils/supabase";
 import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { MessageSquare, X, Send, Sparkles, Loader2, Volume2, VolumeX, Mic, MicOff, User, Shield, Phone } from "lucide-react";
@@ -169,12 +170,22 @@ export default function FloatingAssistant() {
     setIsError(false);
 
     try {
-      // 1. Primary: Server-side Gemini API Proxy
+      // 1. Primary: server-side AI proxy. Staff mode requires a verified Supabase session.
+      const chatHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (assistantMode === "staff") {
+        const { data, error } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (error || !accessToken) {
+          throw new Error("Please sign in with an authorized staff account to use staff mode.");
+        }
+        chatHeaders.Authorization = `Bearer ${accessToken}`;
+      }
+
       const apiRes = await fetchWithRetry(
         "/api/chat",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: chatHeaders,
           body: JSON.stringify({ messages: newMessages, mode: assistantMode }),
         },
         {
