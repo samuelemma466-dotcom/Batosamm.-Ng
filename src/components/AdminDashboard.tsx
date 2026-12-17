@@ -306,7 +306,8 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
           .eq("id", data.user.id)
           .single();
 
-        const userRole = profile?.role || data.user.user_metadata?.role;
+        // Only a trusted database role may authorize access. user_metadata is user-editable.
+        const userRole = profile?.role;
         if (userRole === "admin" || userRole === "staff") {
           const formattedRole = userRole.toUpperCase() as "ADMIN" | "STAFF";
           setRole(formattedRole);
@@ -317,22 +318,10 @@ export default function AdminDashboard({ onLogout, isAdminAuthenticated }: Admin
         }
       }
 
-      // 2. Check registered accounts with admin/staff role
-      const storedUsers = getStoredUsers();
-      const matched = storedUsers.find(
-        (u) => (u.email.toLowerCase() === email || u.fullName.toLowerCase() === email) &&
-               (u.role === "admin" || u.role === "staff")
-      );
-
-      if (matched) {
-        const formattedRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
-        setRole(formattedRole);
-        localStorage.setItem("bato_user_role", formattedRole);
-        setIsAuthenticated(true);
-        setIsVerifyingLogin(false);
-        return;
-      }
-
+      // Fail closed: localStorage user records are not valid authentication evidence.
+      await supabase.auth.signOut();
+      localStorage.removeItem("bato_user_role");
+      setIsAuthenticated(false);
       setError("403 Forbidden: Invalid administrative credentials or access denied.");
     } catch (err: any) {
       setError("403 Forbidden: Verification failed.");
