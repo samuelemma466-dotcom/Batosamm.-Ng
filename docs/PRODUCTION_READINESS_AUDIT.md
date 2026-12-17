@@ -13,32 +13,55 @@ The repository has a substantial feature set, but **it is not safe to treat the 
 
 This review does not change any existing application code. Fixes should be implemented on a separate working branch, with tests and a staged release.
 
+## Implementation update — 17 December 2026
+
+A first remediation pass has been committed to the draft branch `chore/production-readiness-audit` and opened as PR #1. It has not been merged or deployed.
+
+Completed in the branch:
+- Removed client-side Gemini key state and browser-storage persistence; the server reads `GEMINI_API_KEY` from its private environment.
+- Removed localStorage-only admin login fallbacks and stopped restoring admin UI access from local storage or Firebase customer profile roles.
+- Staff knowledge-base APIs and staff AI chat mode now require a verified Supabase access token and a server-side role lookup using `SUPABASE_SERVICE_ROLE_KEY`.
+- The knowledge-base client sends the staff access token; internal SOP fallback data is no longer bundled into the public browser app.
+- Supabase and Firebase sessions are cleared during logout.
+- Customer-submitted reviews are not automatically marked verified.
+- Admission-letter name/course values are HTML-escaped.
+- Added README, environment template, Render service secret declaration, and Bun-based GitHub Actions typecheck/build validation.
+
+Validation: GitHub Actions run `50105397276` passed dependency installation, TypeScript validation, and production build.
+
+Still requires owner/environment verification:
+- The Firebase web API key is public configuration and must be a separate key restricted to the approved production domains and required Firebase APIs. Any key exposed in Git history must be rotated/restricted; removing its current source reference does not revoke old copies.
+- Configure `SUPABASE_SERVICE_ROLE_KEY` in Render as a server-only secret.
+- Verify the live Supabase `profiles.role` column cannot be modified by ordinary authenticated users, and review RLS and Storage policies. The Supabase account is not currently connected to this session, so live policies have not been inspected.
+- The current review store, order/enrollment persistence, payment reconciliation, and customer-data retention still require durable backend implementation and testing.
+- Official BATO SAM/Jovibe letterhead, signatory, pricing and operational details still need owner approval.
+
 ## P0 — Stop-ship security issues
 
 ### 1. Gemini API key is embedded in client-side source
 
-- Evidence: `src/utils/coreConfig.ts` defines a default Gemini key in the frontend bundle and `initBatoCore()` copies it into browser local storage.
-- Risk: anyone who can load the public application or inspect the public repository can retrieve and reuse the key, potentially causing unauthorized API usage and charges.
-- Required action: revoke/rotate the exposed key in Google AI Studio / Google Cloud; remove it from source and browser storage; use only a server-side environment variable; add API restrictions and usage limits; review billing and key activity. Treat the old key as compromised.
-- Also check historical commits and deployed bundles/caches; deleting the current source line does not invalidate a key already exposed.
+- Initial evidence: `src/utils/coreConfig.ts` and the admin/assistant components exposed a Gemini key to the browser and stored it in local storage.
+- Branch remediation: removed the Gemini-key browser state and local-storage dependency; the Express server reads `GEMINI_API_KEY` from its private environment only.
+- Remaining risk: the Firebase web API key remains public client configuration and must be replaced with a separate, domain-restricted Firebase key. Any credential already exposed in Git history or deployed bundles must be rotated/restricted; removing a source reference does not revoke old copies.
+- Required owner action: rotate/restrict the exposed Google key, review billing/activity, and configure the separate Firebase web key.
 
 ### 2. Admin authorization can be bypassed through client-side state
 
-- Evidence: `src/utils/userSession.ts` — `loginUser()` stores the matched user without verifying `passwordInput`; `src/components/AdminDashboard.tsx` — the fallback login path authorizes a locally stored admin/staff profile without password verification; `src/App.tsx` — the admin overlay has a similar local-storage fallback and the dashboard gate trusts local storage role values.
-- Risk: browser storage and client-side code are user-controlled. A visitor can alter local storage or browser state to impersonate an administrator in the UI. Client-side route checks do not secure API operations.
-- Required action: make Supabase Auth (or another trusted server-side identity provider) the only supported login path; validate roles from a trusted database record on the server; remove local-only admin/staff fallbacks; never accept a role from local storage as proof of authorization; invalidate existing sessions after migration.
+- Initial evidence: local account fallbacks in `src/components/AdminDashboard.tsx` and `src/App.tsx` trusted browser-stored roles; Supabase `user_metadata` could also be used as a role fallback.
+- Branch remediation: local-only admin fallbacks have been removed; admin UI access no longer restores from local storage or customer/Firebase profile roles; Supabase Auth plus the `profiles.role` record is required.
+- Remaining requirement: verify live database policies prevent ordinary users from changing `profiles.role`. The server-side staff APIs now use a server-only service-role key to read that role.
 
 ### 3. Staff knowledge and knowledge-base mutation endpoints are not protected
 
-- Evidence: `server.ts` exposes `GET /api/knowledge-base`, `POST /api/knowledge-base/sync`, `POST /api/knowledge-base/article`, `DELETE /api/knowledge-base/article/:id`, `POST /api/knowledge-base/ingest`, and `GET /api/knowledge-base/export` without an authentication/authorization middleware. `POST /api/chat` accepts a caller-controlled `mode`, including `staff`, and the knowledge-base response includes all articles rather than filtering staff-only material.
-- Risk: unauthenticated callers may read internal staff procedures and modify/delete content used by the public AI assistant.
-- Required action: protect every staff/admin route with server-verified identity and role checks; filter knowledge-base results by audience on the server; never trust a client-supplied `mode: "staff"`; audit access to staff content; apply input validation and request size limits.
+- Initial evidence: the knowledge-base and staff chat endpoints did not verify staff identity or role.
+- Branch remediation: knowledge-base read/write/sync/export routes and staff chat mode now require a valid Supabase access token and a server-side `profiles.role` lookup using `SUPABASE_SERVICE_ROLE_KEY`. The frontend sends the access token; staff SOPs are removed from browser fallback data.
+- Remaining requirement: configure the server-only key in Render and verify the live `profiles.role` policy before enabling production staff workflows.
 
 ### 4. Admission-letter endpoint interpolates untrusted values into HTML
 
-- Evidence: `server.ts`, `GET /api/academy/admission-letter` (around lines 1301–1446), inserts query-string `name` and `course` directly into an HTML response.
-- Risk: crafted values may inject markup or script into the generated page (reflected XSS).
-- Required action: escape all HTML output, validate length and allowed characters, use a safe templating approach, and add regression tests for script/attribute injection.
+- Initial evidence: query-string `name` and `course` were interpolated directly into the admission-letter HTML.
+- Branch remediation: both values are length-limited and HTML-escaped before interpolation.
+- Remaining requirement: add automated regression tests and review the letter's admission/payment authorization semantics.
 
 ## P1 — Data integrity and production reliability
 
@@ -68,9 +91,9 @@ This review does not change any existing application code. Fixes should be imple
 
 ### 9. Reviews can be self-labelled as verified
 
-- Evidence: `src/components/ClientTestimonialsSection.tsx` stores reviews only in local storage and sets `verified: true` for every submitted review; the UI labels the section “Verified Client Reviews”.
-- Risk: a visitor can create an unverified review and label it verified, and reviews are not shared reliably between devices.
-- Required action: store submissions server-side; default them to pending; verify against a completed order/admission record; require moderation before publication; display “verified” only after server-side verification.
+- Initial evidence: browser-submitted reviews were stored in local storage and marked verified automatically.
+- Branch remediation: legacy browser review flags are normalized to unverified, new submissions are unverified, and the section no longer claims all reviews are verified.
+- Remaining requirement: persist reviews server-side, verify against completed orders/admissions, and add staff moderation before publication.
 
 ### 10. Customer identity data needs a privacy/security review
 
@@ -80,7 +103,7 @@ This review does not change any existing application code. Fixes should be imple
 
 ## P2 — Engineering and release quality
 
-- No repository `README.md`, automated test script, test suite, or CI workflow was found in the reviewed main-branch tree. Add local setup instructions, required environment variables, test/build commands, and CI checks.
+- Initial main-branch review found no README or CI workflow. The draft branch now adds a README, `.env.example`, and GitHub Actions typecheck/build workflow. A dedicated automated unit/integration test suite is still missing.
 - Major UI modules are large single files (for example, the admin dashboard and PrintHub). Split business logic/data access from presentation and lazy-load major workspaces to improve maintainability and load performance.
 - The service worker is network-only; its offline failure response does not provide an offline-ready application shell. Decide whether offline mode is a supported product requirement and implement/test it explicitly.
 - Add structured server logs, request correlation IDs, error monitoring, backups, health checks, rate-limit protection that trusts only configured proxy headers, and documented incident/key-rotation procedures.
