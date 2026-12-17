@@ -502,7 +502,9 @@ export default function App() {
           .eq("id", data.user.id)
           .single();
 
-        const role = profile?.role || data.user.user_metadata?.role || "user";
+        // Authorization roles must come from the trusted profiles table.
+        // Supabase user_metadata is user-editable and must never grant admin access.
+        const role = profile?.role || "user";
 
         if (role === "admin" || role === "staff") {
           const uRole = role.toUpperCase(); // "ADMIN" or "STAFF"
@@ -531,27 +533,15 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      // Check stored registered accounts with admin/staff role
-      const storedUsers = getStoredUsers();
-      const matched = storedUsers.find(
-        (u) => (u.email.toLowerCase() === emailStr.toLowerCase() || u.fullName.toLowerCase() === emailStr.toLowerCase()) &&
-               (u.role === "admin" || u.role === "staff")
-      );
-
-      if (matched) {
-        const uRole = matched.role.toUpperCase() as "ADMIN" | "STAFF";
-        localStorage.setItem("bato_user_role", uRole);
-        localStorage.setItem("bato_sam_current_user", JSON.stringify(matched));
-        window.dispatchEvent(new Event("bato_user_session_changed"));
-        
-        setIsAdmin(true);
-        setShowAdminLoginOverlay(false);
-        setOverlayError("");
-        changeTab("dashboard");
-        return;
+      // Fail closed: localStorage profiles are user-controlled and cannot authenticate staff.
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Preserve the original authentication error.
       }
-
-      setOverlayError("Invalid Administrative Credentials. Access denied.");
+      localStorage.removeItem("bato_user_role");
+      setIsAdmin(false);
+      setOverlayError("Administrative sign-in failed. Verify your Supabase account and staff role.");
     }
   };
 
