@@ -710,9 +710,9 @@ export default function PrintHub() {
         `• File Target: ${finalFileName}\n` +
         `${summaryString}\n` +
         `• Instructions: ${instructions || "No special requests."}\n` +
-        `• Estimated total: NGN ${(totalCost * pricing.nairaRate).toLocaleString()}\\n` +
-        `• Payment status: Awaiting verification. No payment has been confirmed.\\n` +
-        `• Order reference: ${txnRef}\\n\\n` +
+        `• Estimated total: NGN ${(totalCost * pricing.nairaRate).toLocaleString()}\n` +
+        `• Payment status: Awaiting verification. No payment has been confirmed.\n` +
+        `• Order reference: ${txnRef}\n\n` +
         `Please process my document spooling immediately!`
       );
 
@@ -760,8 +760,9 @@ export default function PrintHub() {
       // Launch automated WhatsApp communication channel
       window.open(`https://wa.me/${phone}?text=${waText}`, "_blank");
 
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error submitting job:", err);
+      setValidationError(err?.message || "Your order could not be submitted. Please try again.");
       setLoading(false);
     }
   };
