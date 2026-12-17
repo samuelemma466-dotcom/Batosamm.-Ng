@@ -88,6 +88,20 @@ export function sanitizeInputString(str: string): string {
     .trim();
 }
 
+// Escape untrusted text before interpolating it into HTML templates.
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character] || character;
+  });
+}
+
 app.use(express.json({ limit: "10mb" }));
 
 // Verify staff identity on the server. Browser storage and user-editable metadata
@@ -1376,8 +1390,11 @@ app.post("/api/academy/enroll", (req, res) => {
 
 // 5. Dynamic Academic Admission Letter HTML Generator Route
 app.get("/api/academy/admission-letter", (req, res) => {
-  const name = (req.query.name as string) || "Candidate Name";
-  const course = (req.query.course as string) || "Technology Program";
+  const rawName = typeof req.query.name === "string" ? req.query.name.slice(0, 120) : "Candidate Name";
+  const rawCourse = typeof req.query.course === "string" ? req.query.course.slice(0, 120) : "Technology Program";
+  const name = escapeHtml(rawName);
+  const nameUpper = escapeHtml(rawName.toUpperCase());
+  const course = escapeHtml(rawCourse);
   const studentId = `VTA-26-${Math.floor(1000 + Math.random() * 9000)}`;
   const dateStr = new Date().toLocaleDateString("en-US", {
     year: "numeric",
@@ -1460,7 +1477,7 @@ app.get("/api/academy/admission-letter", (req, res) => {
       <div class="space-y-6 text-sm text-slate-800 leading-relaxed font-medium">
         <p class="serif-heading text-lg font-bold text-slate-950">OFFICIAL LETTER OF PROVISIONAL ADMISSION</p>
 
-        <p>Dear <strong class="text-slate-950">${name.toUpperCase()}</strong>,</p>
+        <p>Dear <strong class="text-slate-950">${nameUpper}</strong>,</p>
 
         <p>
           We are pleased to inform you that your registration at the <strong>Vanguard Tech Academy</strong> platform has been validated. You are hereby offered provisional admission to participate in our flagship professional accelerator program:
